@@ -1,0 +1,92 @@
+// Prototype only. One look for the capability pills in the chat and the capability
+// tools on the agent, as mixins. The surface comes from the Assistant button and the
+// shimmer from the agent builder's "Finish setup" pill (`AgentSetupTasks.vue`).
+
+// The surface is the Assistant button's: a soft tint of the Assistant gradient
+// as the fill, and the full gradient as the border. See `InlineAskAssistantButton.vue`.
+@mixin surface {
+	border: var(--border-width) solid transparent;
+	background:
+		var(--assistant--button--color--background--gradient) padding-box,
+		var(--assistant--color--highlight-gradient) border-box;
+	color: var(--text-color);
+}
+
+@mixin surface-hover {
+	background:
+		var(--assistant--button--color--background--gradient--hover) padding-box,
+		var(--assistant--color--highlight-gradient--reverse) border-box;
+}
+
+/** A soft band of color that sweeps over the element, then rests. */
+@mixin shimmer {
+	position: relative;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: linear-gradient(
+			110deg,
+			transparent 20%,
+			light-dark(
+					var(--color--pink-300),
+					color-mix(in oklch, var(--color--pink-500), transparent 50%)
+				)
+				38%,
+			light-dark(
+					var(--color--blue-300),
+					color-mix(in oklch, var(--color--blue-500), transparent 50%)
+				)
+				50%,
+			light-dark(
+					var(--color--orange-300),
+					color-mix(in oklch, var(--color--orange-500), transparent 50%)
+				)
+				62%,
+			transparent 80%
+		);
+		mix-blend-mode: screen;
+		background-size: 200% 100%;
+		background-repeat: repeat-x;
+		opacity: 0;
+		pointer-events: none;
+		// One second for the sweep, then four seconds of rest.
+		animation: capabilityShimmer calc(var(--duration--slow) * 5) cubic-bezier(0.15, 0.5, 0.85, 0.5)
+			infinite;
+		// Each element sets this, so a row of them sweeps one after the other.
+		animation-delay: var(--capability-shimmer--delay, 0s);
+	}
+
+	&:hover::after {
+		animation-play-state: paused;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		&::after {
+			animation: none;
+		}
+	}
+}
+
+/** Include once at the root of a stylesheet that uses `shimmer`. */
+@mixin shimmer-keyframes {
+	@keyframes capabilityShimmer {
+		0% {
+			background-position: 100% 0;
+			opacity: 0;
+		}
+
+		2%,
+		18% {
+			opacity: 1;
+		}
+
+		20%,
+		100% {
+			background-position: -100% 0;
+			opacity: 0;
+		}
+	}
+}

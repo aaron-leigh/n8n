@@ -14,7 +14,9 @@ import { useI18n } from '@n8n/i18n';
 import { useSettingsStore } from '@n8n/stores/settings.store';
 import { useDebounceFn, useElementSize } from '@vueuse/core';
 import type { INodeTypeDescription } from 'n8n-workflow';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+
+import { MentionExtraGroupKey } from '@/features/ai/instanceAi/capabilityPrototype/capabilityOffer';
 
 import { DEBOUNCE_TIME } from '@/app/constants';
 import NodeIcon from '@/app/components/NodeIcon.vue';
@@ -177,7 +179,7 @@ function toMenuItem(item: AssistantMentionItem, searchMode: boolean): MentionMen
 	};
 }
 
-const menuItems = computed<MentionMenuItem[]>(() => {
+const baseMenuItems = computed<MentionMenuItem[]>(() => {
 	if (props.query.trim()) {
 		return sources.searchResults.value.map((item) => toMenuItem(item, true)).filter(isMenuItem);
 	}
@@ -213,6 +215,30 @@ const menuItems = computed<MentionMenuItem[]>(() => {
 		}
 		return section.items;
 	});
+});
+
+// Prototype only. An extra group at the top of the menu, with a submenu of actions.
+// Null outside the prototype, so the real menu is unchanged.
+const extraGroup = inject(MentionExtraGroupKey, null);
+const EXTRA_GROUP_ID = 'extra-group';
+
+function extraItem(itemId: string) {
+	return extraGroup?.items.value.find((item) => item.id === itemId);
+}
+
+const menuItems = computed<MentionMenuItem[]>(() => {
+	if (!extraGroup) return baseMenuItems.value;
+	const query = props.query.trim().toLowerCase();
+	const actions = extraGroup.items.value
+		.filter((item) => !query || item.label.toLowerCase().includes(query))
+		.map((item) => ({ id: item.id, label: item.label }));
+	if (actions.length === 0) return baseMenuItems.value;
+	// A search shows the matching actions in the list. Without one, they sit in a submenu.
+	if (query) return [...actions, ...baseMenuItems.value];
+	return [
+		{ id: EXTRA_GROUP_ID, label: extraGroup.label, children: actions },
+		...baseMenuItems.value,
+	];
 });
 
 const isLoading = computed(
@@ -387,6 +413,13 @@ watch(menuItems, (items) => {
 });
 
 function handleSelect(itemId: string): void {
+	// Prototype only: an action of the extra group runs, and the menu closes.
+	if (itemId === EXTRA_GROUP_ID) return;
+	if (extraGroup?.items.value.some((item) => item.id === itemId)) {
+		extraGroup.select(itemId);
+		emit('update:modelValue', false);
+		return;
+	}
 	if (itemId === RETRY_SOURCES_ITEM_ID) {
 		retrySources();
 		return;
@@ -470,11 +503,11 @@ defineExpose({ handleExternalKeydown, getOpenMetrics, flushEmptySearch });
 		:model-value="modelValue"
 		:items="menuItems"
 		:external-focus-target="inputElement"
-		:reference="reference ?? undefined"
-		:width="menuWidth"
+		:reference="extraGroup?.menuWidth ? undefined : (reference ?? undefined)"
+		:width="extraGroup?.menuWidth ?? menuWidth"
 		:extra-popper-class="$style.menuContent"
 		:disabled="disabled"
-		:loading="isLoading"
+		:loading="isLoading && !extraGroup"
 		:empty-text="emptyText"
 		:search-placeholder="searchPlaceholder"
 		placement="top-start"
@@ -514,8 +547,16 @@ defineExpose({ handleExternalKeydown, getOpenMetrics, flushEmptySearch });
 			</N8nTooltip>
 		</template>
 		<template #item-leading="{ item, ui }">
+			<!-- Prototype only: the rows of the extra group. -->
+			<N8nIcon v-if="item.id === EXTRA_GROUP_ID" icon="wallet" size="large" :class="ui.class" />
+			<img
+				v-else-if="extraItem(item.id)"
+				:src="extraItem(item.id)?.logo"
+				alt=""
+				:class="[ui.class, $style.extraLogo]"
+			/>
 			<N8nIcon
-				v-if="item.data?.item.kind === 'workflow'"
+				v-else-if="item.data?.item.kind === 'workflow'"
 				icon="workflow"
 				size="large"
 				:class="ui.class"
@@ -542,7 +583,7 @@ defineExpose({ handleExternalKeydown, getOpenMetrics, flushEmptySearch });
 		<template #item-label="{ item, ui }">
 			<N8nText
 				:class="ui.class"
-				:title="item.label"
+				:title="extraItem(item.id)?.about ?? item.label"
 				size="medium"
 				:color="item.disabled ? 'text-xlight' : 'text-dark'"
 			>
@@ -593,5 +634,14 @@ defineExpose({ handleExternalKeydown, getOpenMetrics, flushEmptySearch });
 	align-items: center;
 	gap: var(--spacing--xs);
 	padding: var(--spacing--xs);
+}
+
+// Prototype only.
+.extraLogo {
+	width: var(--spacing--sm);
+	height: var(--spacing--sm);
+	border-radius: var(--radius--3xs);
+	object-fit: contain;
+	flex-shrink: 0;
 }
 </style>

@@ -40,6 +40,8 @@ const props = withDefaults(
 		items: ToolConnectionItem[];
 		/** Tabs to render, in order. Declared categories show even while empty, unless `hideEmptyCategories`. */
 		categories: ToolCategoryKey[];
+		/** The tab to show when the dialog opens. Defaults to the first of `categories`. */
+		initialCategory?: ToolCategoryKey;
 		/**
 		 * Hide every tab except "All" while it has no items, and hide the tab strip
 		 * when only "All" is left. For pickers whose categories never fill in late.
@@ -146,7 +148,9 @@ watch(searchQuery, (value) => {
 	void setDebouncedSearch(value);
 });
 
-const activeCategory = ref<ToolCategoryKey>(props.categories[0] ?? 'connected');
+const activeCategory = ref<ToolCategoryKey>(
+	props.initialCategory ?? props.categories[0] ?? 'connected',
+);
 const isMcpCategory = computed(() => activeCategory.value === 'mcp');
 
 const searchInputRef = useTemplateRef('searchInputRef');
@@ -172,6 +176,9 @@ watch(
 		if (!isOpen) {
 			savedScrollTop.value = scrollerRef.value?.scrollTop ?? 0;
 			return;
+		}
+		if (props.initialCategory && props.categories.includes(props.initialCategory)) {
+			activeCategory.value = props.initialCategory;
 		}
 		focusSearchInput();
 		await nextTick();

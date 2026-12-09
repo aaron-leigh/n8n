@@ -142,6 +142,11 @@ const props = defineProps<{
 			tools?: AgentJsonToolRef[];
 			mcpServers?: AgentJsonMcpServerConfig[];
 		}) => void;
+		/** Prototype only: rows listed first, connected or not. Picking one calls `onPrototypeItem` and closes. */
+		prototypeItems?: ToolConnectionItem[];
+		/** Prototype only: the tab the dialog opens on. */
+		initialCategory?: ToolCategoryKey;
+		onPrototypeItem?: (id: string) => void;
 	};
 }>();
 
@@ -977,7 +982,16 @@ function handleSelectRegistryCredential(
 	connectRegistryItem(item, credentialId, authType);
 }
 
+/** Prototype only: a row the host added. The host handles it, and the dialog closes. */
+function handlePrototypeItem(item: ToolConnectionItem): boolean {
+	if (!props.data.prototypeItems?.some(({ id }) => id === item.id)) return false;
+	props.data.onPrototypeItem?.(item.id);
+	closeModal();
+	return true;
+}
+
 function handleConnectRegistryItem(item: ToolConnectionItem) {
+	if (handlePrototypeItem(item)) return;
 	if (!isRegistryItem(item)) {
 		handleRowActivate(item);
 		return;
@@ -1081,7 +1095,9 @@ const categories = computed<ToolCategoryKey[]>(() => {
 	if (isWorkflow.value) return ['workflows'];
 
 	const baseCategories = BASE_CATEGORIES.filter((category) => category !== 'workflows');
-	if (n8nConnectItems.value.length === 0) return baseCategories;
+	if (n8nConnectItems.value.length === 0 && !props.data.prototypeItems?.length) {
+		return baseCategories;
+	}
 	const [all, ...rest] = baseCategories;
 	return [all, 'n8n-connect', ...rest];
 });
@@ -1091,7 +1107,8 @@ const items = computed<ToolConnectionItem[]>(() => {
 		return availableWorkflows.value.map(availableWorkflowItem);
 	}
 
-	const out: ToolConnectionItem[] = [];
+	// Prototype only: these rows come first.
+	const out: ToolConnectionItem[] = [...(props.data.prototypeItems ?? [])];
 	const mcpClientNodeType = availableToolTypes.value.find(
 		(nodeType) => nodeType.name === AI_MCP_TOOL_NODE_TYPE,
 	);
@@ -1116,8 +1133,15 @@ const items = computed<ToolConnectionItem[]>(() => {
 			out.push(availableRegistryItem(server));
 		}
 	}
+	// Prototype only: a tool the host lists first is not listed again as a connected tool.
+	const prototypeNodeTypes = new Set(
+		(props.data.prototypeItems ?? []).flatMap((item) =>
+			item.kind === 'node' ? [item.nodeTypeName] : [],
+		),
+	);
 	for (const entry of workingToolEntries.value) {
 		const item = connectedToolItem(entry);
+		if (item?.kind === 'node' && prototypeNodeTypes.has(item.nodeTypeName)) continue;
 		if (item) out.push(item);
 	}
 	for (const nodeType of availableToolTypes.value) {
@@ -1141,6 +1165,7 @@ function openRegistryCredentialPicker() {
 }
 
 function handleOpenDetail(item: ToolConnectionItem) {
+	if (handlePrototypeItem(item)) return;
 	handleRowActivate(item);
 }
 
@@ -1251,6 +1276,7 @@ function handleRowActivate(item: ToolConnectionItem) {
 			:open="isOpen"
 			:items="items"
 			:categories="categories"
+			:initial-category="props.data.initialCategory"
 			:title="pickerTitle"
 			:search-placeholder="
 				isWorkflow ? i18n.baseText('agents.tools.workflow.search.placeholder') : undefined

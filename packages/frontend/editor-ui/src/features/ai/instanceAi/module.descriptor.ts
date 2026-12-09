@@ -139,12 +139,19 @@ export const InstanceAiModule = defineFrontendModule({
 			// Prototype only: a scripted flow in the real thread UI. It sits outside
 			// `/assistant`, so it needs no connected model and no finished setup.
 			name: 'InstanceAiCapabilityPrototype',
-			path: '/assistant-prototype/capabilities',
+			path: '/tools-prototype/assistant',
 			component: async () => await import('./capabilityPrototype/CapabilityPrototypeView.vue'),
 			meta: {
 				layout: 'instanceAi',
 				middleware: ['authenticated'],
 			},
+		},
+		{
+			// Prototype only: the same agent built by hand in the standalone agent builder.
+			name: 'InstanceAiCapabilityManualPrototype',
+			path: '/tools-prototype/manual',
+			component: async () => await import('./capabilityPrototype/CapabilityManualBuilderView.vue'),
+			meta: { middleware: ['authenticated'] },
 		},
 		{
 			path: '/assistant',
