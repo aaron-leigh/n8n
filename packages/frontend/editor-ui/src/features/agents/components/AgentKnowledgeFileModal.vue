@@ -1,24 +1,16 @@
 <script setup lang="ts">
-import { KNOWLEDGE_FILE_CONTENT_MAX_BYTES, type KnowledgeFileContentDto } from '@n8n/api-types';
-import {
-	N8nButton,
-	N8nCallout,
-	N8nIcon,
-	N8nLoading2,
-	N8nText,
-	N8nVisuallyHidden,
-} from '@n8n/design-system';
+import type { KnowledgeFileContentDto } from '@n8n/api-types';
+import { N8nButton, N8nIcon } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
-import { formatMbOrGb } from '@n8n/utils/number/bytes';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 
 import AgentKnowledgeFileMeta from '@/features/agents/components/AgentKnowledgeFileMeta.vue';
+import AgentKnowledgeFileNotes from '@/features/agents/components/AgentKnowledgeFileNotes.vue';
+import AgentKnowledgeFileText from '@/features/agents/components/AgentKnowledgeFileText.vue';
 import AgentModal from '@/features/agents/components/modals/AgentModal.vue';
 import { useAgentTelemetry } from '@/features/agents/composables/useAgentTelemetry';
-import {
-	getKnowledgeFileKind,
-	type KnowledgeFileSummary,
-} from '@/features/agents/utils/knowledgeFile';
+import { useKnowledgeFileContent } from '@/features/agents/composables/useKnowledgeFileContent';
+import type { KnowledgeFileSummary } from '@/features/agents/utils/knowledgeFile';
 
 const props = withDefaults(
 	defineProps<{
@@ -46,59 +38,19 @@ const emit = defineEmits<{
 const i18n = useI18n();
 const agentTelemetry = useAgentTelemetry();
 
-const content = ref<KnowledgeFileContentDto | null>(null);
-const loading = ref(false);
-const loadFailed = ref(false);
-// A newer load, or a close, makes the result of an older load stale.
-let loadId = 0;
-let openTracked = false;
-
 const fileName = computed(() => props.file?.fileName ?? '');
-const fileKind = computed(() => (props.file ? getKnowledgeFileKind(props.file) : 'other'));
-// A cut text that starts with blank lines still has text after the cut.
-const isEmpty = computed(
-	() => content.value !== null && !content.value.truncated && content.value.content.trim() === '',
-);
 
-async function load() {
-	const file = props.file;
-	if (!file) return;
-
-	const id = ++loadId;
-	loading.value = true;
-	loadFailed.value = false;
-	content.value = null;
-	try {
-		const loaded = await props.loadContent(file);
-		if (id !== loadId) return;
-		content.value = loaded;
-		if (!openTracked) {
-			openTracked = true;
-			agentTelemetry.trackOpenedKnowledgeFile({
-				source: props.source,
-				fileType: fileKind.value,
-				truncated: loaded.truncated,
-			});
-		}
-	} catch {
-		if (id === loadId) loadFailed.value = true;
-	} finally {
-		if (id === loadId) loading.value = false;
-	}
-}
-
-watch(
-	() => [props.open, props.file?.id] as const,
-	([open, fileId]) => {
-		if (!open || !fileId) {
-			loadId++;
-			return;
-		}
-		openTracked = false;
-		void load();
-	},
-	{ immediate: true },
-);
+const { content, loading, loadFailed, isEmpty, kind, load } = useKnowledgeFileContent({
+	file: () => props.file,
+	active: () => props.open,
+	loadContent: async (file) => await props.loadContent(file),
+	onFirstLoad: (loaded) =>
+		agentTelemetry.trackOpenedKnowledgeFile({
+			source: props.source,
+			fileType: kind.value,
+			truncated: loaded.truncated,
+		}),
+});
 </script>
 
 <template>
@@ -115,59 +67,17 @@ watch(
 		<!-- Above the body and not beside the title: a long file name leaves no room there. -->
 		<template v-if="props.file" #headerNotice>
 			<AgentKnowledgeFileMeta :file="props.file" />
-			<!-- A note, not the callout's default alert: the text is not an error. -->
-			<N8nCallout
-				v-if="content && fileKind === 'pdf'"
-				theme="info"
-				role="note"
-				data-testid="agent-knowledge-file-pdf-note"
-			>
-				{{ i18n.baseText('agents.builder.files.viewer.pdfNote') }}
-			</N8nCallout>
-			<N8nCallout
-				v-if="content?.truncated"
-				theme="info"
-				role="note"
-				data-testid="agent-knowledge-file-truncated-note"
-			>
-				{{
-					i18n.baseText('agents.builder.files.viewer.truncated', {
-						interpolate: { size: formatMbOrGb(KNOWLEDGE_FILE_CONTENT_MAX_BYTES) },
-					})
-				}}
-			</N8nCallout>
+			<AgentKnowledgeFileNotes v-if="content" :kind="kind" :truncated="content.truncated" />
 		</template>
 
-		<div v-if="loading" role="status" :class="$style.state">
-			<N8nVisuallyHidden>
-				{{
-					i18n.baseText('agents.builder.files.viewer.loading', {
-						interpolate: { name: fileName },
-					})
-				}}
-			</N8nVisuallyHidden>
-			<N8nLoading2 :rows="6" :class="$style.skeleton" />
-		</div>
-		<div v-else-if="loadFailed" :class="$style.state">
-			<N8nText role="alert" step="sm">
-				{{
-					i18n.baseText('agents.builder.files.viewer.loadError', {
-						interpolate: { name: fileName },
-					})
-				}}
-			</N8nText>
-			<N8nButton variant="outline" data-testid="agent-knowledge-file-retry" @click="load">
-				{{ i18n.baseText('generic.retry') }}
-			</N8nButton>
-		</div>
-		<div v-else-if="content" :class="$style.content">
-			<N8nText v-if="isEmpty" step="sm">
-				{{ i18n.baseText('agents.builder.files.viewer.empty') }}
-			</N8nText>
-			<pre v-else :class="$style.text" data-testid="agent-knowledge-file-content">{{
-				content.content
-			}}</pre>
-		</div>
+		<AgentKnowledgeFileText
+			:file-name="fileName"
+			:content="content"
+			:loading="loading"
+			:load-failed="loadFailed"
+			:empty="isEmpty"
+			@retry="load"
+		/>
 
 		<template v-if="props.canDelete" #footerLeft>
 			<N8nButton
@@ -185,31 +95,6 @@ watch(
 </template>
 
 <style module lang="scss">
-.state,
-.content {
-	display: flex;
-	flex-direction: column;
-	gap: var(--spacing--xs);
-}
-
-.state {
-	align-items: flex-start;
-}
-
-.skeleton {
-	width: 100%;
-}
-
-.text {
-	margin: 0;
-	color: var(--text-color);
-	font-family: var(--font-family--monospace);
-	font-size: var(--font-size--xs);
-	line-height: var(--line-height--xl);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-
 .deleteButton {
 	--button--color: var(--text-color--danger);
 }

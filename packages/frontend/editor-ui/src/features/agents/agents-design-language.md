@@ -103,6 +103,25 @@ the ghost button variant for skills, channels, schedules, and capabilities.
 Keep the icon visible before hover so users can identify each action.
 Use the existing icon-only add button when the row contains items.
 
+## Suggestions in configuration rows
+
+An empty row can name what the Agent can add. Put the names after the add
+button, in the `suggestions` slot of `AgentChipRow`. Use `AgentSuggestedChips`.
+Show three names at most. Show the count of the rest in a last chip that opens
+the picker. A click on a name adds that item at once. Give each chip a tooltip
+with more about the item, such as its description.
+
+A row with items shows no names. Put `AgentMoreAvailableLink` after the add
+button, in the `afterAdd` slot. It counts what the Agent can still add and opens
+the picker. Underline it, so it does not read as a caption.
+
+Collections and skills use this pattern. Tools and channels keep
+`AgentSuggestedIcons`: their icons are examples, not items of the project.
+
+Show no suggestion that the user cannot act on. Hide collection suggestions
+when no sandbox is configured, and hide all suggestions from a user who cannot
+edit the Agent.
+
 ## Narrow builder panels
 
 Keep a chip and its adjacent add action inside the available row width. Truncate
@@ -627,6 +646,17 @@ A skill that the draft pins to an older version also opens read-only, with
 the hint that the agent uses an older version. Its primary action is
 `Use latest version`. The action removes the pin, saves the draft, and opens
 the latest version in the editor.
+
+In the Collections picker, a row click opens a read-only preview of the
+collection, as a skill row does. The preview has Back, Cancel, and
+`Add collection`, or `Remove from agent` for a collection that the Agent uses.
+Both actions return to the picker. Show the files in a sidebar and the text of
+the selected file beside it. Keep the file name and its details above the text
+while the text scrolls. Show the age of each file in the sidebar. Mark a row that
+opens a preview with a `chevron-right` after its name. An empty collection shows
+one line of text that sends the user to the collection page. Keep the sandbox
+notice in the preview, because it gives the reason for a disabled add button.
+Escape leaves the preview first, and closes the picker second.
 
 New skills start with an upload screen. Make `Upload folder` the primary
 action. Support a single `SKILL.md` file and folder drops. Put `Add manually`

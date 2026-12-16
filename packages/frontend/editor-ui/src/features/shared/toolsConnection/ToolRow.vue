@@ -686,7 +686,6 @@ function handleConnect() {
 .openHint {
 	flex-shrink: 0;
 	color: var(--text-color--subtler);
-	transition: color 120ms ease;
 
 	.mainAction:hover &,
 	.mainAction:focus-visible & {

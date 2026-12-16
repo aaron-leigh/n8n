@@ -14,7 +14,11 @@ import {
 import { Container } from '@n8n/di';
 import { DataSource } from '@n8n/typeorm';
 
-import { KnowledgeFile } from '@/modules/knowledge/entities';
+import {
+	KnowledgeCollection,
+	KnowledgeFile,
+	SharedKnowledgeCollection,
+} from '@/modules/knowledge/entities';
 import { KnowledgeFileStore } from '@/modules/knowledge/files/knowledge-file-store';
 import { KnowledgeConfig } from '@/modules/knowledge/knowledge.config';
 import { KnowledgeProjectDeletionRepository } from '@/modules/knowledge/repositories/knowledge-project-deletion.repository';
@@ -88,6 +92,19 @@ describe('stored content of collection files when a project or a user is deleted
 		return await Container.get(KnowledgeFileStore).readAsBuffer({ storedAt, storageKey });
 	}
 
+	async function findCollection(id: string) {
+		return await Container.get(DataSource).getRepository(KnowledgeCollection).findOneBy({ id });
+	}
+
+	async function findShares(collectionId: string) {
+		return await Container.get(DataSource)
+			.getRepository(SharedKnowledgeCollection)
+			.find({
+				select: { projectId: true, role: true },
+				where: { knowledgeCollectionId: collectionId },
+			});
+	}
+
 	async function hasDeletionMarker(projectId: string) {
 		return await Container.get(SettingsRepository).existsBy({
 			key: `knowledge.projectDeletion.${projectId}`,
@@ -150,20 +167,76 @@ describe('stored content of collection files when a project or a user is deleted
 	});
 
 	describe('user delete', () => {
-		it.each([{ transfer: false }, { transfer: true }])(
-			'deletes the stored content of the personal collections (transfer: $transfer)',
-			async ({ transfer }) => {
-				const personalProject = await getPersonalProject(editor);
-				const notes = await createCollection(personalProject.id, 'Notes');
-				const file = await uploadStoredFile(personalProject.id, notes.id, 'notes.txt');
-				const transferId = transfer ? (await getPersonalProject(owner)).id : undefined;
+		it('deletes the personal collections and the stored content of their files', async () => {
+			const personalProject = await getPersonalProject(editor);
+			const notes = await createCollection(personalProject.id, 'Notes');
+			const file = await uploadStoredFile(personalProject.id, notes.id, 'notes.txt');
 
-				await Container.get(UserService).deleteUser(owner, editor.id, transferId);
+			await Container.get(UserService).deleteUser(owner, editor.id);
 
-				expect(await readStoredContent(file)).toBeNull();
-				expect(await hasDeletionMarker(personalProject.id)).toBe(false);
-			},
-		);
+			expect(await readStoredContent(file)).toBeNull();
+			expect(await findCollection(notes.id)).toBeNull();
+			expect(await hasDeletionMarker(personalProject.id)).toBe(false);
+		});
+
+		it('moves the personal collections to the transferee with their files', async () => {
+			const personalProject = await getPersonalProject(editor);
+			const notes = await createCollection(personalProject.id, 'Notes');
+			const file = await uploadStoredFile(personalProject.id, notes.id, 'notes.txt');
+			const destination = await getPersonalProject(owner);
+			const updatedAtBeforeMove = (await findCollection(notes.id))?.updatedAt;
+
+			await Container.get(UserService).deleteUser(owner, editor.id, destination.id);
+
+			expect(await findCollection(notes.id)).toMatchObject({
+				name: 'Notes',
+				projectId: destination.id,
+				// The move does not change the content, so it does not look newly updated.
+				updatedAt: updatedAtBeforeMove,
+			});
+			expect(await findShares(notes.id)).toEqual([
+				{ projectId: destination.id, role: 'knowledgeCollection:owner' },
+			]);
+			expect((await readStoredContent(file))?.toString()).toBe('Refunds take five days.');
+			expect(await hasDeletionMarker(personalProject.id)).toBe(false);
+
+			const files = await server
+				.authAgentFor(owner)
+				.get(`/projects/${destination.id}/knowledge/collections/${notes.id}/files`);
+			expect(files.status).toBe(200);
+			expect(files.body.data.data).toEqual([expect.objectContaining({ fileName: 'notes.txt' })]);
+		});
+
+		it('moves the personal collections to a team project', async () => {
+			const personalProject = await getPersonalProject(editor);
+			const notes = await createCollection(personalProject.id, 'Notes');
+
+			await Container.get(UserService).deleteUser(owner, editor.id, project.id);
+
+			expect(await findCollection(notes.id)).toMatchObject({ projectId: project.id });
+		});
+
+		it('gives a moved collection a counter when the transferee has its name', async () => {
+			const personalProject = await getPersonalProject(editor);
+			const destination = await getPersonalProject(owner);
+			const existing = await createCollection(destination.id, 'Notes', owner);
+			const taken = await createCollection(destination.id, 'Notes (2)', owner);
+			const moved = await createCollection(personalProject.id, 'Notes');
+			const other = await createCollection(personalProject.id, 'Handbook');
+
+			await Container.get(UserService).deleteUser(owner, editor.id, destination.id);
+
+			expect(await findCollection(existing.id)).toMatchObject({ name: 'Notes' });
+			expect(await findCollection(taken.id)).toMatchObject({ name: 'Notes (2)' });
+			expect(await findCollection(moved.id)).toMatchObject({
+				name: 'Notes (3)',
+				projectId: destination.id,
+			});
+			expect(await findCollection(other.id)).toMatchObject({
+				name: 'Handbook',
+				projectId: destination.id,
+			});
+		});
 
 		it('keeps the files and accepts uploads when the account delete fails', async () => {
 			const personalProject = await getPersonalProject(editor);

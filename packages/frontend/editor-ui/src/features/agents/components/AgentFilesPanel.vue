@@ -18,7 +18,7 @@ import { useAgentTelemetry } from '../composables/useAgentTelemetry';
 import {
 	formatKnowledgeFileDate,
 	formatKnowledgeFileSize,
-	getKnowledgeFileKind,
+	getKnowledgeFileIcon,
 	getKnowledgeFileTypeLabel,
 	type KnowledgeFileKind,
 	type KnowledgeFileListItem,
@@ -108,16 +108,8 @@ const emptyStateDescription = computed(() => {
 		: i18n.baseText('agents.builder.files.emptyDescription' as BaseTextKey);
 });
 
-const FILE_ICONS: Record<KnowledgeFileKind, IconName> = {
-	csv: 'file-code',
-	pdf: 'file',
-	markdown: 'scroll-text',
-	txt: 'file-text',
-	other: 'file',
-};
-
 function getFileIcon(file: T) {
-	return FILE_ICONS[getKnowledgeFileKind(file)];
+	return getKnowledgeFileIcon(file);
 }
 
 function getFileType(file: T) {

@@ -1,4 +1,5 @@
 import type { AgentFileDto } from '@n8n/api-types';
+import type { IconName } from '@n8n/design-system';
 import type { BaseTextKey, useI18n } from '@n8n/i18n';
 
 import { convertToDisplayDate } from '@/app/utils/formatters/dateFormatter';
@@ -26,6 +27,21 @@ export function getKnowledgeFileKind(
 	}
 	if (extension === 'txt' || file.mimeType === 'text/plain') return 'txt';
 	return 'other';
+}
+
+const FILE_ICONS: Record<KnowledgeFileKind, IconName> = {
+	csv: 'file-code',
+	pdf: 'file',
+	markdown: 'scroll-text',
+	txt: 'file-text',
+	other: 'file',
+};
+
+/** The icon of a file in a file list. */
+export function getKnowledgeFileIcon(
+	file: Pick<KnowledgeFileSummary, 'fileName' | 'mimeType'>,
+): IconName {
+	return FILE_ICONS[getKnowledgeFileKind(file)];
 }
 
 const FILE_TYPE_KEYS: Record<KnowledgeFileKind, BaseTextKey> = {

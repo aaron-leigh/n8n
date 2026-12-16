@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { AgentKnowledgeCollectionDto, KnowledgeCollectionDto } from '@n8n/api-types';
 import { N8nButton, N8nEmptyState, N8nIcon, N8nText, N8nTooltip } from '@n8n/design-system';
@@ -27,11 +27,12 @@ import {
 } from '@/features/agents/composables/useAgentApi';
 import { useAgentTelemetry } from '@/features/agents/composables/useAgentTelemetry';
 import { useAgentProjectBreadcrumb } from '@/features/agents/composables/useAgentProjectBreadcrumb';
-import AgentChipButton from './AgentChipButton.vue';
 import AgentCollectionPreview from './AgentCollectionPreview.vue';
+import AgentMoreAvailableLink from './AgentMoreAvailableLink.vue';
 import AgentChipRow from './AgentChipRow.vue';
 import AgentPanel from './AgentPanel.vue';
 import AgentRemovableChip from './AgentRemovableChip.vue';
+import AgentSuggestedChips from './AgentSuggestedChips.vue';
 import AgentModal from './modals/AgentModal.vue';
 
 const props = defineProps<{
@@ -254,6 +255,12 @@ async function setMembership(collectionId: string, added: boolean) {
 	}
 }
 
+function suggestionAriaLabel(collection: { name: string }) {
+	return i18n.baseText('agents.builder.collections.addAriaLabel', {
+		interpolate: { name: collection.name },
+	});
+}
+
 function connectLabel() {
 	return i18n.baseText('agents.builder.collections.add');
 }
@@ -270,6 +277,7 @@ function onPickerToggle(item: ToolConnectionItem, added: boolean) {
 	}
 }
 
+const sandboxNoticeId = useId();
 const previewRoot = useTemplateRef('previewRoot');
 /** The row that opened the preview. The focus goes back to it with the list. */
 let previewOpener: HTMLElement | null = null;
@@ -378,67 +386,27 @@ function openManageCollections() {
 			@add="openPicker"
 		>
 			<template v-if="moreAvailableCount > 0" #afterAdd>
-				<N8nButton
-					variant="ghost"
-					size="small"
-					:class="$style.moreAvailable"
-					data-testid="agent-collections-more-available"
+				<AgentMoreAvailableLink
+					:count="moreAvailableCount"
+					test-id="agent-collections-more-available"
 					@click="openPicker"
-				>
-					{{
-						i18n.baseText('agents.builder.collections.moreAvailable', {
-							interpolate: { count: moreAvailableCount },
-						})
-					}}
-				</N8nButton>
+				/>
 			</template>
 			<template v-if="suggestedCollections.length > 0" #suggestions>
-				<span :class="$style.suggestionsDivider" aria-hidden="true" />
-				<ul
-					role="list"
-					:class="$style.suggestions"
-					:aria-label="i18n.baseText('agents.builder.collections.suggestions.label')"
-					data-testid="agent-collections-suggestions"
+				<AgentSuggestedChips
+					:items="suggestedCollections"
+					:more-count="moreSuggestedCount"
+					:label="i18n.baseText('agents.builder.collections.suggestions.label')"
+					:add-aria-label="suggestionAriaLabel"
+					test-id="agent-collections-suggestion"
+					@add="setMembership($event.id, true)"
+					@more="openPicker"
 				>
-					<li
-						v-for="collection in suggestedCollections"
-						:key="collection.id"
-						:class="$style.suggestion"
-					>
-						<N8nTooltip placement="top" as-child>
-							<AgentChipButton
-								variant="suggestion"
-								icon="plus"
-								:aria-label="
-									i18n.baseText('agents.builder.collections.addAriaLabel', {
-										interpolate: { name: collection.name },
-									})
-								"
-								data-testid="agent-collections-suggestion"
-								@click="setMembership(collection.id, true)"
-							>
-								{{ collection.name }}
-							</AgentChipButton>
-							<template #content>
-								<div>{{ collection.name }} · {{ fileCountLabel(collection.fileCount) }}</div>
-								<div v-if="collection.description">{{ collection.description }}</div>
-							</template>
-						</N8nTooltip>
-					</li>
-					<li v-if="moreSuggestedCount > 0" :class="$style.suggestion">
-						<AgentChipButton
-							variant="suggestion"
-							data-testid="agent-collections-suggestions-more"
-							@click="openPicker"
-						>
-							{{
-								i18n.baseText('agents.builder.collections.suggestions.more', {
-									interpolate: { count: moreSuggestedCount },
-								})
-							}}
-						</AgentChipButton>
-					</li>
-				</ul>
+					<template #tooltip="{ item }">
+						<div>{{ item.name }} · {{ fileCountLabel(item.fileCount) }}</div>
+						<div v-if="item.description">{{ item.description }}</div>
+					</template>
+				</AgentSuggestedChips>
 			</template>
 			<div
 				v-for="collection in collectionsUsedByAgent"
@@ -469,6 +437,7 @@ function openManageCollections() {
 			:body-flush="!!previewCollection"
 			:body-scrollable="!previewCollection"
 			:show-cancel="!!previewCollection"
+			stable-height
 			title-suffix-align="baseline"
 			size="fit"
 			data-testid="agent-collections-picker"
@@ -477,12 +446,19 @@ function openManageCollections() {
 			@escape-key-down="onPickerEscape"
 		>
 			<template v-if="previewCollection" #titleSuffix>
-				<N8nText size="small" color="text-light" data-testid="agent-collection-preview-count">
+				<N8nText step="2xs" color="text-light" data-testid="agent-collection-preview-count">
 					{{ fileCountLabel(previewCollection.fileCount) }}
 				</N8nText>
 			</template>
-			<template v-if="!sandboxConfigured && !previewCollection" #headerNotice>
-				<div :class="$style.sandboxNotice">
+			<!-- In the preview too: it says why the add button there is off. -->
+			<template v-if="!sandboxConfigured" #headerNotice>
+				<div
+					:id="sandboxNoticeId"
+					:class="[
+						$style.sandboxNotice,
+						{ [$style.sandboxNoticeUnderDivider]: !!previewCollection },
+					]"
+				>
 					<CollectionsSandboxCallout />
 				</div>
 			</template>
@@ -580,6 +556,7 @@ function openManageCollections() {
 						variant="solid"
 						:disabled="!!addDisabledReason"
 						:focusable-when-disabled="!!addDisabledReason"
+						:aria-describedby="addDisabledReason ? sandboxNoticeId : undefined"
 						data-testid="agent-collection-preview-add"
 						@click="onPreviewToggle(true)"
 					>
@@ -612,37 +589,13 @@ function openManageCollections() {
 	}
 }
 
-.moreAvailable {
-	--button--color: var(--text-color--subtler);
-}
-
-.suggestionsDivider {
-	flex-shrink: 0;
-	align-self: center;
-	width: var(--border-width);
-	height: var(--spacing--md);
-	background-color: var(--border-color--subtle);
-}
-
-/** The chips wrap with the add button, as items of the row. */
-.suggestions {
-	display: contents;
-	list-style: none;
-}
-
-.suggestion {
-	display: inline-flex;
-	min-width: 0;
-	/** Truncates a long collection name, as the chips of added collections do. */
-	max-width: min(var(--spacing--5xl), 100%);
-
-	> * {
-		max-width: 100%;
-	}
-}
-
 .sandboxNotice {
 	contain: inline-size;
+}
+
+/** The preview has a line under the header, so the notice needs space below that line. */
+.sandboxNoticeUnderDivider {
+	padding-block-start: var(--spacing--sm);
 }
 
 .picker {
@@ -653,6 +606,5 @@ function openManageCollections() {
 /** The flush body has no side padding, so the preview takes the width that the list has with it. */
 .pickerPreview {
 	width: min(52rem, calc(100dvw - var(--spacing--lg) * 3));
-	height: min(32rem, 60dvh);
 }
 </style>

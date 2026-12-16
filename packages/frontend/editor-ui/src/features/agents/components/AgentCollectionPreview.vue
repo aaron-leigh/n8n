@@ -1,15 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useElementSize } from '@vueuse/core';
-import {
-	KNOWLEDGE_FILE_CONTENT_MAX_BYTES,
-	type KnowledgeCollectionFileDto,
-	type KnowledgeFileContentDto,
-} from '@n8n/api-types';
+import type { KnowledgeCollectionFileDto } from '@n8n/api-types';
 import {
 	N8nButton,
-	N8nCallout,
-	N8nEmptyState,
 	N8nIcon,
 	N8nListbox,
 	N8nListboxItem,
@@ -18,18 +12,16 @@ import {
 	N8nText,
 	N8nVisuallyHidden,
 } from '@n8n/design-system';
-import type { IconName } from '@n8n/design-system';
 import { useLatestFetch } from '@n8n/composables/useLatestFetch';
 import { useI18n } from '@n8n/i18n';
 import { useRootStore } from '@n8n/stores/useRootStore';
-import { formatMbOrGb } from '@n8n/utils/number/bytes';
 
 import TimeAgo from '@/app/components/TimeAgo.vue';
 import AgentKnowledgeFileMeta from '@/features/agents/components/AgentKnowledgeFileMeta.vue';
-import {
-	getKnowledgeFileKind,
-	type KnowledgeFileKind,
-} from '@/features/agents/utils/knowledgeFile';
+import AgentKnowledgeFileNotes from '@/features/agents/components/AgentKnowledgeFileNotes.vue';
+import AgentKnowledgeFileText from '@/features/agents/components/AgentKnowledgeFileText.vue';
+import { useKnowledgeFileContent } from '@/features/agents/composables/useKnowledgeFileContent';
+import { getKnowledgeFileIcon } from '@/features/agents/utils/knowledgeFile';
 import {
 	getCollectionFileContent,
 	listCollectionFiles,
@@ -45,15 +37,11 @@ const props = defineProps<{
 	description?: string;
 }>();
 
-const FILE_ICONS: Record<KnowledgeFileKind, IconName> = {
-	csv: 'file-code',
-	pdf: 'file',
-	markdown: 'scroll-text',
-	txt: 'file-text',
-	other: 'file',
-};
-
-/** Under this width in pixels, the file list sits above the text and not beside it. */
+/**
+ * Under this width in pixels, the file list sits above the text and not beside it. A container
+ * query cannot do this: the wide layout is a resizable sidebar and the narrow one a plain block,
+ * as in `AgentSkillFileNav`.
+ */
 const STACKED_MAX_WIDTH = 560;
 
 const i18n = useI18n();
@@ -73,24 +61,27 @@ const files = ref<KnowledgeCollectionFileDto[]>([]);
 const filesLoading = ref(false);
 const filesFailed = ref(false);
 const selectedFileId = ref<string>();
-const content = ref<KnowledgeFileContentDto | null>(null);
-const contentLoading = ref(false);
-const contentFailed = ref(false);
 const { next: nextFilesRead } = useLatestFetch();
-const { next: nextContentRead } = useLatestFetch();
 
 const selectedFile = computed(() => files.value.find(({ id }) => id === selectedFileId.value));
-const selectedKind = computed(() =>
-	selectedFile.value ? getKnowledgeFileKind(selectedFile.value) : 'other',
-);
-// A cut text that starts with blank lines still has text after the cut.
-const isContentEmpty = computed(
-	() => content.value !== null && !content.value.truncated && content.value.content.trim() === '',
-);
 
-function iconFor(file: KnowledgeCollectionFileDto) {
-	return FILE_ICONS[getKnowledgeFileKind(file)];
-}
+const {
+	content,
+	loading: contentLoading,
+	loadFailed: contentFailed,
+	isEmpty: isContentEmpty,
+	kind: selectedKind,
+	load: loadContent,
+} = useKnowledgeFileContent({
+	file: selectedFile,
+	loadContent: async (file) =>
+		await getCollectionFileContent(
+			rootStore.restApiContext,
+			props.projectId,
+			props.collectionId,
+			file.id,
+		),
+});
 
 async function loadFiles() {
 	const { projectId, collectionId } = props;
@@ -112,33 +103,7 @@ async function loadFiles() {
 	}
 }
 
-async function loadContent() {
-	const fileId = selectedFileId.value;
-	const isLatest = nextContentRead();
-	content.value = null;
-	contentFailed.value = false;
-	if (!fileId) {
-		contentLoading.value = false;
-		return;
-	}
-	contentLoading.value = true;
-	try {
-		const loaded = await getCollectionFileContent(
-			rootStore.restApiContext,
-			props.projectId,
-			props.collectionId,
-			fileId,
-		);
-		if (isLatest()) content.value = loaded;
-	} catch {
-		if (isLatest()) contentFailed.value = true;
-	} finally {
-		if (isLatest()) contentLoading.value = false;
-	}
-}
-
 watch(() => [props.projectId, props.collectionId], loadFiles, { immediate: true });
-watch(selectedFileId, loadContent);
 
 function onSelect(fileId: unknown) {
 	if (typeof fileId === 'string') selectedFileId.value = fileId;
@@ -150,7 +115,7 @@ function onSelect(fileId: unknown) {
 		<N8nText
 			v-if="props.description"
 			tag="p"
-			size="small"
+			step="2xs"
 			color="text-light"
 			:class="$style.description"
 			data-testid="agent-collection-preview-description"
@@ -165,21 +130,24 @@ function onSelect(fileId: unknown) {
 			<N8nLoading2 :rows="6" :class="$style.skeleton" />
 		</div>
 		<div v-else-if="filesFailed" :class="$style.state">
-			<N8nText role="alert" size="small">
+			<N8nText role="alert" step="sm">
 				{{ i18n.baseText('agents.builder.collections.preview.loadError') }}
 			</N8nText>
 			<N8nButton variant="outline" data-testid="agent-collection-preview-retry" @click="loadFiles">
 				{{ i18n.baseText('generic.retry') }}
 			</N8nButton>
 		</div>
-		<N8nEmptyState
+		<!-- A line of text, as in the picker: no drop zone, because files are not added here. -->
+		<N8nText
 			v-else-if="files.length === 0"
-			:icon="{ type: 'icon', value: 'file' }"
-			:heading="i18n.baseText('settings.context.collections.files.empty')"
-			:description="i18n.baseText('agents.builder.collections.preview.empty')"
+			tag="p"
+			step="sm"
+			color="text-light"
 			:class="$style.empty"
 			data-testid="agent-collection-preview-empty"
-		/>
+		>
+			{{ i18n.baseText('agents.builder.collections.preview.empty') }}
+		</N8nText>
 		<div v-else :class="[$style.columns, { [$style.columnsStacked]: stacked }]">
 			<component
 				:is="stacked ? 'div' : N8nSidebar"
@@ -199,14 +167,14 @@ function onSelect(fileId: unknown) {
 						data-testid="agent-collection-preview-file"
 					>
 						<template #leading>
-							<N8nIcon :icon="iconFor(file)" />
+							<N8nIcon :icon="getKnowledgeFileIcon(file)" />
 						</template>
 						<span :class="$style.fileRowName" data-testid="agent-collection-preview-file-name">{{
 							file.fileName
 						}}</span>
 						<N8nText
 							tag="span"
-							size="xsmall"
+							step="2xs"
 							color="text-light"
 							:class="$style.fileRowAge"
 							data-testid="agent-collection-preview-file-age"
@@ -224,51 +192,19 @@ function onSelect(fileId: unknown) {
 				</div>
 
 				<div :class="$style.fileBody">
-					<div v-if="contentLoading" role="status" :class="$style.state">
-						<N8nVisuallyHidden>
-							{{
-								i18n.baseText('agents.builder.files.viewer.loading', {
-									interpolate: { name: selectedFile?.fileName ?? '' },
-								})
-							}}
-						</N8nVisuallyHidden>
-						<N8nLoading2 :rows="6" :class="$style.skeleton" />
-					</div>
-					<div v-else-if="contentFailed" :class="$style.state">
-						<N8nText role="alert" size="small">
-							{{
-								i18n.baseText('agents.builder.files.viewer.loadError', {
-									interpolate: { name: selectedFile?.fileName ?? '' },
-								})
-							}}
-						</N8nText>
-						<N8nButton
-							variant="outline"
-							data-testid="agent-collection-preview-file-retry"
-							@click="loadContent"
-						>
-							{{ i18n.baseText('generic.retry') }}
-						</N8nButton>
-					</div>
-					<template v-else-if="content">
-						<!-- A note, not the callout's default alert: the text is not an error. -->
-						<N8nCallout v-if="selectedKind === 'pdf'" theme="info" role="note">
-							{{ i18n.baseText('agents.builder.files.viewer.pdfNote') }}
-						</N8nCallout>
-						<N8nCallout v-if="content.truncated" theme="info" role="note">
-							{{
-								i18n.baseText('agents.builder.files.viewer.truncated', {
-									interpolate: { size: formatMbOrGb(KNOWLEDGE_FILE_CONTENT_MAX_BYTES) },
-								})
-							}}
-						</N8nCallout>
-						<N8nText v-if="isContentEmpty" size="small">
-							{{ i18n.baseText('agents.builder.files.viewer.empty') }}
-						</N8nText>
-						<pre v-else :class="$style.text" data-testid="agent-collection-preview-text">{{
-							content.content
-						}}</pre>
-					</template>
+					<AgentKnowledgeFileNotes
+						v-if="content"
+						:kind="selectedKind"
+						:truncated="content.truncated"
+					/>
+					<AgentKnowledgeFileText
+						:file-name="selectedFile?.fileName ?? ''"
+						:content="content"
+						:loading="contentLoading"
+						:load-failed="contentFailed"
+						:empty="isContentEmpty"
+						@retry="loadContent"
+					/>
 				</div>
 			</div>
 		</div>
@@ -276,6 +212,9 @@ function onSelect(fileId: unknown) {
 </template>
 
 <style module lang="scss">
+@use '@n8n/design-system/css/mixins/mixins' as mixins;
+@use '@n8n/design-system/css/mixins/utils' as utils;
+
 .preview {
 	display: flex;
 	flex-direction: column;
@@ -286,7 +225,7 @@ function onSelect(fileId: unknown) {
 .description {
 	margin: 0;
 	padding: var(--spacing--xs) var(--spacing--lg);
-	border-bottom: var(--border);
+	border-block-end: var(--border);
 }
 
 .columns {
@@ -309,6 +248,8 @@ function onSelect(fileId: unknown) {
 
 /** The text scrolls under the name and the details of the file, which stay in view. */
 .fileBody {
+	@include mixins.scroll-bar;
+
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -316,14 +257,15 @@ function onSelect(fileId: unknown) {
 	min-height: 0;
 	padding: var(--spacing--xs) var(--spacing--lg) var(--spacing--sm);
 	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
 }
 
 .fileRowName,
 .fileRowAge {
+	@include utils.utils-ellipsis;
+
 	display: block;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .fileHeader {
@@ -333,14 +275,13 @@ function onSelect(fileId: unknown) {
 	gap: var(--spacing--4xs);
 	min-width: 0;
 	padding: var(--spacing--sm) var(--spacing--lg) var(--spacing--xs);
-	border-bottom: var(--border);
+	border-block-end: var(--border);
 }
 
 .fileName {
+	@include utils.utils-ellipsis;
+
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .state {
@@ -351,26 +292,18 @@ function onSelect(fileId: unknown) {
 	padding: var(--spacing--sm) var(--spacing--lg);
 }
 
-.fileBody > .state {
-	padding: 0;
-}
-
 .skeleton {
 	width: 100%;
 }
 
 .empty {
-	margin: auto;
-}
-
-.text {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	justify-content: center;
 	margin: 0;
-	color: var(--text-color);
-	font-family: var(--font-family--monospace);
-	font-size: var(--font-size--xs);
-	line-height: var(--line-height--xl);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
+	padding: var(--spacing--lg);
+	text-align: center;
 }
 
 .columnsStacked {
@@ -378,10 +311,13 @@ function onSelect(fileId: unknown) {
 }
 
 .fileListStacked {
+	@include mixins.scroll-bar;
+
 	flex-shrink: 0;
 	max-height: 30%;
 	padding: var(--spacing--2xs);
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	border-block-end: var(--border);
 	background-color: var(--background--subtle);
 }

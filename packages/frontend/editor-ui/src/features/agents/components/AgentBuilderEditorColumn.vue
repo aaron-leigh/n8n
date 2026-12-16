@@ -599,9 +599,11 @@ defineExpose({ onSetupTaskAction });
 							@delete-file="(file) => emit('delete-file', file)"
 						>
 							<template v-if="showCollectionsHint" #emptyFooter>
+								<!-- Underlined, so the control does not read as a caption of the upload. -->
 								<N8nButton
 									variant="ghost"
 									size="small"
+									:class="$style.collectionsHint"
 									data-testid="agent-files-use-collections"
 									@click="collectionsPanel?.openPicker()"
 								>
@@ -745,6 +747,11 @@ defineExpose({ onSetupTaskAction });
 <style lang="scss" module>
 @use '@n8n/design-system/css/mixins/_focus.scss' as focus;
 @use '@n8n/design-system/css/mixins/mixins' as scrollbar-mixins;
+
+.collectionsHint {
+	text-decoration: underline;
+	text-underline-offset: var(--spacing--5xs);
+}
 
 .advancedTrigger {
 	display: flex;

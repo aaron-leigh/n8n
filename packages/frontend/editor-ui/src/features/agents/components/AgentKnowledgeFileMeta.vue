@@ -35,7 +35,7 @@ const fullDate = computed(() =>
 <template>
 	<N8nText
 		tag="p"
-		size="small"
+		step="2xs"
 		color="text-light"
 		:class="$style.meta"
 		data-testid="knowledge-file-meta"

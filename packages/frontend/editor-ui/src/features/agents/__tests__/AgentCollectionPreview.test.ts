@@ -65,7 +65,7 @@ describe('AgentCollectionPreview', () => {
 
 		await waitFor(() => expect(fileNames(result)).toEqual(['annual-leave.md', 'expenses.md']));
 		expect(listCollectionFiles).toHaveBeenCalledWith({}, 'project-1', 'collection-1');
-		expect(await result.findByTestId('agent-collection-preview-text')).toHaveTextContent(
+		expect(await result.findByTestId('agent-knowledge-file-content')).toHaveTextContent(
 			'Text of leave',
 		);
 		expect(result.getByTestId('agent-collection-preview-description')).toHaveTextContent(
@@ -75,7 +75,7 @@ describe('AgentCollectionPreview', () => {
 
 	it('shows the type, the size and the last change of the selected file', async () => {
 		const result = renderPreview();
-		await result.findByTestId('agent-collection-preview-text');
+		await result.findByTestId('agent-knowledge-file-content');
 
 		expect(result.getByTestId('knowledge-file-meta-type')).toHaveTextContent(
 			'agents.builder.files.type.markdown',
@@ -90,7 +90,7 @@ describe('AgentCollectionPreview', () => {
 
 	it('shows the age of each file in the list', async () => {
 		const result = renderPreview();
-		await result.findByTestId('agent-collection-preview-text');
+		await result.findByTestId('agent-knowledge-file-content');
 
 		const ages = result.getAllByTestId('agent-collection-preview-file-age');
 		expect(ages).toHaveLength(2);
@@ -99,12 +99,12 @@ describe('AgentCollectionPreview', () => {
 
 	it('shows the text of the file that the user selects', async () => {
 		const result = renderPreview();
-		await result.findByTestId('agent-collection-preview-text');
+		await result.findByTestId('agent-knowledge-file-content');
 
 		await userEvent.click(result.getAllByTestId('agent-collection-preview-file')[1]);
 
 		await waitFor(() =>
-			expect(result.getByTestId('agent-collection-preview-text')).toHaveTextContent(
+			expect(result.getByTestId('agent-knowledge-file-content')).toHaveTextContent(
 				'Text of expenses',
 			),
 		);
@@ -138,9 +138,9 @@ describe('AgentCollectionPreview', () => {
 		getCollectionFileContent.mockRejectedValueOnce(new Error('nope'));
 		const result = renderPreview();
 
-		await userEvent.click(await result.findByTestId('agent-collection-preview-file-retry'));
+		await userEvent.click(await result.findByTestId('agent-knowledge-file-retry'));
 
-		expect(await result.findByTestId('agent-collection-preview-text')).toHaveTextContent(
+		expect(await result.findByTestId('agent-knowledge-file-content')).toHaveTextContent(
 			'Text of leave',
 		);
 		expect(fileNames(result)).toHaveLength(2);
@@ -152,7 +152,7 @@ describe('AgentCollectionPreview', () => {
 		const result = renderPreview();
 
 		expect(await result.findByText('agents.builder.files.viewer.empty')).toBeInTheDocument();
-		expect(result.queryByTestId('agent-collection-preview-text')).not.toBeInTheDocument();
+		expect(result.queryByTestId('agent-knowledge-file-content')).not.toBeInTheDocument();
 	});
 
 	it('says that a long file is cut', async () => {
@@ -167,7 +167,7 @@ describe('AgentCollectionPreview', () => {
 
 	it('reads the files of another collection when the collection changes', async () => {
 		const result = renderPreview();
-		await result.findByTestId('agent-collection-preview-text');
+		await result.findByTestId('agent-knowledge-file-content');
 
 		await result.rerender({ collectionId: 'collection-2' });
 

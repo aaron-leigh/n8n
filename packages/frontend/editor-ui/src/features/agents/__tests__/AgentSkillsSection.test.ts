@@ -221,7 +221,7 @@ describe('AgentSkillsSection', () => {
 			const wrapper = mountWithSuggestions({ skills: [] }, ['Refunds'], 4);
 			const more = wrapper.get('[data-testid="agent-skills-suggestions-more"]');
 
-			expect(more.text()).toBe('agents.builder.skills.suggestions.more 4');
+			expect(more.text()).toBe('agents.builder.suggestions.more 4');
 			await more.trigger('click');
 
 			expect(wrapper.emitted('add-skill')).toHaveLength(1);
@@ -250,7 +250,7 @@ describe('AgentSkillsSection', () => {
 				);
 				const hint = wrapper.get('[data-testid="agent-skills-more-available"]');
 
-				expect(hint.text()).toBe('agents.builder.skills.moreAvailable 4');
+				expect(hint.text()).toBe('agents.builder.suggestions.moreAvailable 4');
 				await hint.trigger('click');
 
 				expect(wrapper.emitted('add-skill')).toHaveLength(1);

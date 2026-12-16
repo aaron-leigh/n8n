@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AgentConfigValidationIssue } from '@n8n/api-types';
-import { N8nButton, N8nTooltip } from '@n8n/design-system';
+import { N8nTooltip } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
 import { computed, inject } from 'vue';
 
@@ -11,10 +11,11 @@ import type { AgentJsonToolRef, AgentSkill } from '../types';
 import { findDirectlyAttachedMentions } from '@/features/agents/utils/skillWorkflows';
 import { AGENT_SKILL_SUGGESTIONS_KEY } from '@/features/agents/components/agentBuilderInjectionKeys';
 import AgentCapabilitiesSubSection from './AgentCapabilitiesSubSection.vue';
-import AgentChipButton from './AgentChipButton.vue';
 import AgentChipRow from './AgentChipRow.vue';
+import AgentMoreAvailableLink from './AgentMoreAvailableLink.vue';
 import type { AgentCapabilityRowVariant } from './AgentCapabilitiesSection.vue';
 import AgentRemovableChip from './AgentRemovableChip.vue';
+import AgentSuggestedChips from './AgentSuggestedChips.vue';
 
 const props = withDefaults(
 	defineProps<{
@@ -46,6 +47,11 @@ const emit = defineEmits<{
 
 const i18n = useI18n();
 const suggestions = inject(AGENT_SKILL_SUGGESTIONS_KEY, null);
+function suggestionAriaLabel(skill: { name: string }) {
+	return i18n.baseText('agents.builder.skills.suggestions.addAriaLabel', {
+		interpolate: { name: skill.name },
+	});
+}
 const suggestedSkills = computed(() =>
 	props.skills.length === 0 && !props.disabled ? (suggestions?.skills.value ?? []) : [],
 );
@@ -103,63 +109,27 @@ const alreadyAttachedNotes = computed(() => {
 		@add="emit('add-skill')"
 	>
 		<template v-if="moreAvailableCount > 0" #afterAdd>
-			<N8nButton
-				variant="ghost"
-				size="small"
-				:class="$style.moreAvailable"
-				data-testid="agent-skills-more-available"
+			<AgentMoreAvailableLink
+				:count="moreAvailableCount"
+				test-id="agent-skills-more-available"
 				@click="emit('add-skill')"
-			>
-				{{
-					i18n.baseText('agents.builder.skills.moreAvailable', {
-						interpolate: { count: moreAvailableCount },
-					})
-				}}
-			</N8nButton>
+			/>
 		</template>
 		<template v-if="suggestedSkills.length > 0" #suggestions>
-			<span :class="$style.suggestionsDivider" aria-hidden="true" />
-			<ul
-				role="list"
-				:class="$style.suggestions"
-				:aria-label="i18n.baseText('agents.builder.skills.suggestions.label')"
-				data-testid="agent-skills-suggestions"
+			<AgentSuggestedChips
+				:items="suggestedSkills"
+				:more-count="suggestions?.moreCount.value ?? 0"
+				:label="i18n.baseText('agents.builder.skills.suggestions.label')"
+				:add-aria-label="suggestionAriaLabel"
+				test-id="agent-skills-suggestion"
+				@add="suggestions?.attach($event.id)"
+				@more="emit('add-skill')"
 			>
-				<li v-for="skill in suggestedSkills" :key="skill.id" :class="$style.suggestion">
-					<N8nTooltip placement="top" as-child>
-						<AgentChipButton
-							variant="suggestion"
-							icon="plus"
-							:aria-label="
-								i18n.baseText('agents.builder.skills.suggestions.addAriaLabel', {
-									interpolate: { name: skill.name },
-								})
-							"
-							data-testid="agent-skills-suggestion"
-							@click="suggestions?.attach(skill.id)"
-						>
-							{{ skill.name }}
-						</AgentChipButton>
-						<template #content>
-							<div>{{ skill.name }}</div>
-							<div v-if="skill.description">{{ skill.description }}</div>
-						</template>
-					</N8nTooltip>
-				</li>
-				<li v-if="(suggestions?.moreCount.value ?? 0) > 0" :class="$style.suggestion">
-					<AgentChipButton
-						variant="suggestion"
-						data-testid="agent-skills-suggestions-more"
-						@click="emit('add-skill')"
-					>
-						{{
-							i18n.baseText('agents.builder.skills.suggestions.more', {
-								interpolate: { count: suggestions?.moreCount.value ?? 0 },
-							})
-						}}
-					</AgentChipButton>
-				</li>
-			</ul>
+				<template #tooltip="{ item }">
+					<div>{{ item.name }}</div>
+					<div v-if="item.description">{{ item.description }}</div>
+				</template>
+			</AgentSuggestedChips>
 		</template>
 		<div v-for="{ id, skill } in skills" :key="id" :class="$style.chipGroup">
 			<N8nTooltip :disabled="!alreadyAttachedNotes.has(id)" placement="bottom" as-child>
@@ -197,34 +167,6 @@ const alreadyAttachedNotes = computed(() => {
 
 	> .skillChip {
 		width: 100%;
-	}
-}
-
-.moreAvailable {
-	--button--color: var(--text-color--subtler);
-}
-
-.suggestionsDivider {
-	flex-shrink: 0;
-	align-self: center;
-	width: var(--border-width);
-	height: var(--spacing--md);
-	background-color: var(--border-color--subtle);
-}
-
-/** The chips wrap with the add button, as items of the row. */
-.suggestions {
-	display: contents;
-	list-style: none;
-}
-
-.suggestion {
-	display: inline-flex;
-	min-width: 0;
-	max-width: min(var(--spacing--5xl), 100%);
-
-	> * {
-		max-width: 100%;
 	}
 }
 </style>

@@ -693,7 +693,7 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 				expect(suggestionNames(result)).toEqual(['Collection a', 'Collection b', 'Collection c']),
 			);
 			expect(result.getByTestId('agent-collections-suggestions-more')).toHaveTextContent(
-				'agents.builder.collections.suggestions.more 2',
+				'agents.builder.suggestions.more 2',
 			);
 			expect(result.emitted('update:availableCount')?.at(-1)).toEqual([5]);
 		});
@@ -798,7 +798,7 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			const result = await render();
 
 			const hint = await result.findByTestId('agent-collections-more-available');
-			expect(hint).toHaveTextContent('agents.builder.collections.moreAvailable 2');
+			expect(hint).toHaveTextContent('agents.builder.suggestions.moreAvailable 2');
 			await userEvent.click(hint);
 
 			expect(await result.findAllByTestId('picker-row')).toHaveLength(3);
@@ -916,6 +916,14 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 		it('shows the files and blocks the add when no sandbox is configured', async () => {
 			sandbox.configured = false;
 			const result = await openPreview('b');
+
+			// The notice stays in the preview: it is the visible reason for the disabled button.
+			const notice = result.getByTestId('collections-sandbox-callout');
+			expect(notice).toBeVisible();
+			expect(result.getByTestId('agent-collection-preview-add')).toHaveAttribute(
+				'aria-describedby',
+				notice.parentElement?.id,
+			);
 
 			expect(result.getByTestId('agent-collection-preview')).toBeInTheDocument();
 			const add = result.getByTestId('agent-collection-preview-add');

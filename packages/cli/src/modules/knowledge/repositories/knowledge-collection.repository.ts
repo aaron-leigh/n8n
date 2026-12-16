@@ -9,6 +9,7 @@ import { Service } from '@n8n/di';
 import { NotFoundError, UnexpectedError } from '@n8n/errors';
 import { DataSource, In, Not, type EntityManager } from '@n8n/typeorm';
 
+import { uniqueCollectionName } from '../collections/collection-name';
 import {
 	AgentKnowledgeDependency,
 	KnowledgeCollection,
@@ -372,6 +373,55 @@ export class KnowledgeCollectionRepository {
 			projectId: destinationProjectId,
 			role: 'knowledgeCollection:owner',
 		});
+	}
+
+	/**
+	 * Gives every shared collection of the source project to the destination project,
+	 * when the work of a deleted user moves to another project. The files stay with
+	 * their collection. A collection whose name the destination has gets a counter,
+	 * because a refused name would stop the user deletion. The agents lose the
+	 * collection, as in a move of one collection: an agent uses only the collections
+	 * of its own project. The update time stays: it says when the content last changed,
+	 * and a new owner does not change the content.
+	 *
+	 * Takes the manager of the transfer transaction that core opened.
+	 */
+	async transferAllSharedToProject(
+		sourceProjectId: string,
+		destinationProjectId: string,
+		manager: EntityManager,
+	): Promise<void> {
+		const collections = await manager.find(KnowledgeCollection, {
+			select: { id: true, name: true, updatedAt: true },
+			where: { projectId: sourceProjectId, kind: 'shared' },
+			order: { createdAt: 'ASC', id: 'ASC' },
+		});
+		if (collections.length === 0) return;
+
+		const destinationCollections = await manager.find(KnowledgeCollection, {
+			select: { name: true },
+			where: { projectId: destinationProjectId, kind: 'shared' },
+		});
+		const takenNames = new Set(destinationCollections.map(({ name }) => name));
+
+		for (const { id, name, updatedAt } of collections) {
+			const uniqueName = uniqueCollectionName(name, takenNames);
+			takenNames.add(uniqueName);
+
+			// An update sets the update time to now, so the old time is written back.
+			await manager.update(
+				KnowledgeCollection,
+				{ id, kind: 'shared' },
+				{ projectId: destinationProjectId, name: uniqueName, updatedAt },
+			);
+			await manager.delete(SharedKnowledgeCollection, { knowledgeCollectionId: id });
+			await manager.insert(SharedKnowledgeCollection, {
+				knowledgeCollectionId: id,
+				projectId: destinationProjectId,
+				role: 'knowledgeCollection:owner',
+			});
+			await manager.delete(AgentKnowledgeDependency, { knowledgeCollectionId: id });
+		}
 	}
 
 	async removeAgents(collectionId: string, agentIds: string[], ctx: OperationContext) {
