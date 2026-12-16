@@ -42,7 +42,7 @@ function renderViewer({
 	canDelete = false,
 	source = 'agent',
 }: {
-	file?: KnowledgeFileSummary;
+	file?: KnowledgeFileSummary & { createdAt?: string };
 	loadContent?: (file: KnowledgeFileSummary) => Promise<KnowledgeFileContentDto>;
 	canDelete?: boolean;
 	source?: 'agent' | 'collection';
@@ -70,9 +70,29 @@ describe('AgentKnowledgeFileModal', () => {
 		expect(await contentText()).toBe('# fractal\n\nOne app.');
 		expect(loadContent).toHaveBeenCalledExactlyOnceWith(readme);
 		expect(screen.getByRole('heading', { name: 'README.md' })).toBeInTheDocument();
-		expect(screen.getByTestId('agent-knowledge-file-size')).toHaveTextContent('1.3 KB');
+		expect(screen.getByTestId('knowledge-file-meta-type')).toHaveTextContent('Markdown');
+		expect(screen.getByTestId('knowledge-file-meta-size')).toHaveTextContent('1.3 KB');
+		expect(screen.queryByTestId('knowledge-file-meta-updated')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Layout and images/)).not.toBeInTheDocument();
 		expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
+	});
+
+	it('shows when the file last changed, before the text loads', async () => {
+		const loadContent = vi.fn(async () => await new Promise<KnowledgeFileContentDto>(() => {}));
+
+		renderViewer({ file: { ...readme, createdAt: '2025-03-04T10:20:30.000Z' }, loadContent });
+
+		const updated = await screen.findByTestId('knowledge-file-meta-updated');
+		expect(updated).toHaveTextContent(/^Updated .+ ago$/);
+		expect(updated.querySelector('time')).toHaveAttribute('datetime', '2025-03-04T10:20:30.000Z');
+	});
+
+	it('keeps the details of the file above the text that scrolls', async () => {
+		renderViewer({ file: { ...readme, createdAt: '2025-03-04T10:20:30.000Z' } });
+		await contentText();
+
+		const pinned = screen.getByTestId('agent-modal-header-notice');
+		expect(within(pinned).getByTestId('knowledge-file-meta')).toBeInTheDocument();
 	});
 
 	it.each([

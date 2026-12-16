@@ -67,7 +67,7 @@ vi.mock('@/features/agents/components/modals/AgentModal.vue', async () => ({
 vi.mock('@/features/shared/toolsConnection/ToolsConnectionModal.vue', () => ({
 	default: {
 		props: ['items', 'categories', 'noResultsMessage', 'createAction'],
-		emits: ['connect', 'disconnect', 'update:searchQuery', 'create'],
+		emits: ['connect', 'disconnect', 'update:searchQuery', 'create', 'open-detail'],
 		template: `
 			<div>
 				<button
@@ -85,13 +85,31 @@ vi.mock('@/features/shared/toolsConnection/ToolsConnectionModal.vue', () => ({
 					data-testid="picker-row"
 					:data-add-disabled-reason="item.addDisabledReason"
 				>
-					<span>{{ item.title }}</span>
+					<button
+						v-if="item.previewable"
+						:data-testid="'picker-open-' + item.collectionId"
+						@click="$emit('open-detail', item)"
+					>{{ item.title }}</button>
+					<span v-else>{{ item.title }}</span>
 					<span>{{ item.description }}</span>
 					<span>{{ item.summary }}</span>
 					<button v-if="item.attached" :data-testid="'picker-remove-' + item.collectionId" @click="$emit('disconnect', item)" />
 					<button v-else :data-testid="'picker-add-' + item.collectionId" @click="$emit('connect', item)" />
 				</div>
 			</div>
+		`,
+	},
+}));
+
+vi.mock('@/features/agents/components/AgentCollectionPreview.vue', () => ({
+	default: {
+		props: ['projectId', 'collectionId', 'description'],
+		template: `
+			<div
+				data-testid="agent-collection-preview"
+				:data-project-id="projectId"
+				:data-collection-id="collectionId"
+			>{{ description }}</div>
 		`,
 	},
 }));
@@ -656,5 +674,280 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 		);
 		expect(result.queryByTestId('collection-modal')).not.toBeInTheDocument();
 		open.mockRestore();
+	});
+
+	describe('suggestions in the empty row', () => {
+		const suggestionNames = (result: Awaited<ReturnType<typeof render>>) =>
+			result
+				.queryAllByTestId('agent-collections-suggestion')
+				.map((chip) => chip.textContent?.trim());
+
+		it('names the collections of the project when the agent uses none', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue(
+				['a', 'b', 'c', 'd', 'e'].map((id) => collection(id)),
+			);
+
+			const result = await render();
+
+			await waitFor(() =>
+				expect(suggestionNames(result)).toEqual(['Collection a', 'Collection b', 'Collection c']),
+			);
+			expect(result.getByTestId('agent-collections-suggestions-more')).toHaveTextContent(
+				'agents.builder.collections.suggestions.more 2',
+			);
+			expect(result.emitted('update:availableCount')?.at(-1)).toEqual([5]);
+		});
+
+		it('shows no more chip when the row names every collection', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([collection('a'), collection('b')]);
+
+			const result = await render();
+
+			await waitFor(() => expect(suggestionNames(result)).toHaveLength(2));
+			expect(result.queryByTestId('agent-collections-suggestions-more')).not.toBeInTheDocument();
+		});
+
+		it('shows no suggestions when the agent uses a collection', async () => {
+			const result = await render();
+
+			await waitFor(() => expect(chipNames(result)).toEqual(['Collection a']));
+			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
+			expect(result.emitted('update:availableCount')?.at(-1)).toEqual([1]);
+		});
+
+		it('shows no suggestions when the project has no collections', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([]);
+
+			const result = await render();
+
+			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
+		});
+
+		it('shows no suggestions to a user who cannot edit the agent', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([collection('a')]);
+
+			const result = await render({ disabled: true });
+
+			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
+		});
+
+		it('adds a collection from its suggestion', async () => {
+			let server = [collection('a'), collection('b')];
+			listAgentKnowledgeCollections.mockImplementation(async () => server);
+			addAgentKnowledgeCollection.mockImplementation(
+				async (_context, _projectId, _agentId, id: string) => {
+					server = server.map((item) => (item.id === id ? { ...item, usedByAgent: true } : item));
+					return { success: true };
+				},
+			);
+			const result = await render();
+			await waitFor(() => expect(suggestionNames(result)).toHaveLength(2));
+
+			await userEvent.click(result.getAllByTestId('agent-collections-suggestion')[1]);
+
+			expect(addAgentKnowledgeCollection).toHaveBeenCalledWith({}, 'project-1', 'agent-1', 'b');
+			await waitFor(() => expect(chipNames(result)).toEqual(['Collection b']));
+			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
+		});
+
+		it('opens the picker from the more chip', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue(
+				['a', 'b', 'c', 'd'].map((id) => collection(id)),
+			);
+			const result = await render();
+
+			await userEvent.click(await result.findByTestId('agent-collections-suggestions-more'));
+
+			expect(await result.findAllByTestId('picker-row')).toHaveLength(4);
+			expect(addAgentKnowledgeCollection).not.toHaveBeenCalled();
+		});
+
+		it('shows no suggestions when no sandbox is configured', async () => {
+			sandbox.configured = false;
+			listAgentKnowledgeCollections.mockResolvedValue([collection('a')]);
+
+			const result = await render();
+
+			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
+			expect(result.emitted('update:availableCount')?.at(-1)).toEqual([0]);
+		});
+
+		it('names the collections with files before the empty ones', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([
+				{ ...collection('a'), fileCount: 0 },
+				collection('b'),
+				{ ...collection('c'), fileCount: 0 },
+				collection('d'),
+			]);
+
+			const result = await render();
+
+			await waitFor(() =>
+				expect(suggestionNames(result)).toEqual(['Collection b', 'Collection d', 'Collection a']),
+			);
+		});
+	});
+
+	describe('hint in a row with collections', () => {
+		it('counts the collections that the agent does not use and opens the picker', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([
+				collection('a', true),
+				collection('b'),
+				collection('c'),
+			]);
+			const result = await render();
+
+			const hint = await result.findByTestId('agent-collections-more-available');
+			expect(hint).toHaveTextContent('agents.builder.collections.moreAvailable 2');
+			await userEvent.click(hint);
+
+			expect(await result.findAllByTestId('picker-row')).toHaveLength(3);
+		});
+
+		it('shows no hint when the agent uses every collection', async () => {
+			listAgentKnowledgeCollections.mockResolvedValue([collection('a', true)]);
+
+			const result = await render();
+
+			await waitFor(() => expect(chipNames(result)).toEqual(['Collection a']));
+			expect(result.queryByTestId('agent-collections-more-available')).not.toBeInTheDocument();
+		});
+
+		it('shows no hint when no sandbox is configured', async () => {
+			sandbox.configured = false;
+
+			const result = await render();
+
+			await waitFor(() => expect(chipNames(result)).toEqual(['Collection a']));
+			expect(result.queryByTestId('agent-collections-more-available')).not.toBeInTheDocument();
+		});
+	});
+
+	describe('collection preview in the picker', () => {
+		async function openPreview(id: string, props: { disabled?: boolean } = {}) {
+			const result = await render(props);
+			await userEvent.click(result.getByTestId('agent-collections-add'));
+			await userEvent.click(await result.findByTestId(`picker-open-${id}`));
+			return result;
+		}
+
+		it('shows the files of a collection in place of the list', async () => {
+			const result = await openPreview('b');
+
+			const preview = result.getByTestId('agent-collection-preview');
+			expect(preview).toHaveAttribute('data-project-id', 'project-1');
+			expect(preview).toHaveAttribute('data-collection-id', 'b');
+			expect(preview).toHaveTextContent('About b');
+			expect(result.getByRole('heading', { level: 2 })).toHaveTextContent('Collection b');
+			expect(result.getByTestId('agent-collection-preview-count')).toHaveTextContent(
+				'settings.context.collections.fileCount 3',
+			);
+			expect(result.getByTestId('picker-search')).not.toBeVisible();
+		});
+
+		it('goes back to the list with the search that the user typed', async () => {
+			const result = await render();
+			await userEvent.click(result.getByTestId('agent-collections-add'));
+			await userEvent.type(result.getByTestId('picker-search'), 'Coll');
+			await userEvent.click(result.getByTestId('picker-open-b'));
+
+			await userEvent.click(result.getByTestId('agent-modal-back'));
+
+			expect(result.queryByTestId('agent-collection-preview')).not.toBeInTheDocument();
+			expect(result.getByRole('heading', { level: 2 })).toHaveTextContent(
+				'agents.builder.collections.picker.title',
+			);
+			expect(result.getByTestId('picker-search')).toBeVisible();
+			expect(result.getByTestId('picker-search')).toHaveValue('Coll');
+		});
+
+		it('moves the focus to Back, and back to the row with the list', async () => {
+			const result = await openPreview('b');
+
+			await waitFor(() => expect(result.getByTestId('agent-modal-back')).toHaveFocus());
+			await userEvent.click(result.getByTestId('agent-modal-back'));
+
+			await waitFor(() => expect(result.getByTestId('picker-open-b')).toHaveFocus());
+		});
+
+		it('leaves the preview on the first Escape and closes the picker on the second', async () => {
+			const result = await openPreview('b');
+			await waitFor(() => expect(result.getByTestId('agent-modal-back')).toHaveFocus());
+
+			await userEvent.keyboard('{Escape}');
+
+			expect(result.queryByTestId('agent-collection-preview')).not.toBeInTheDocument();
+			expect(result.getByTestId('agent-collections-picker')).toBeInTheDocument();
+			await waitFor(() => expect(result.getByTestId('picker-open-b')).toHaveFocus());
+
+			await userEvent.keyboard('{Escape}');
+
+			expect(result.queryByTestId('agent-collections-picker')).not.toBeInTheDocument();
+		});
+
+		it('closes the picker from Cancel in the preview', async () => {
+			const result = await openPreview('b');
+
+			await userEvent.click(result.getByTestId('agent-modal-cancel'));
+
+			expect(result.queryByTestId('agent-collections-picker')).not.toBeInTheDocument();
+			expect(addAgentKnowledgeCollection).not.toHaveBeenCalled();
+		});
+
+		it('adds the collection from the preview and shows the list', async () => {
+			const result = await openPreview('b');
+
+			await userEvent.click(result.getByTestId('agent-collection-preview-add'));
+
+			expect(addAgentKnowledgeCollection).toHaveBeenCalledWith({}, 'project-1', 'agent-1', 'b');
+			expect(result.queryByTestId('agent-collection-preview')).not.toBeInTheDocument();
+			await waitFor(() => expect(result.getByTestId('picker-remove-b')).toBeInTheDocument());
+		});
+
+		it('removes a collection that the agent uses from the preview', async () => {
+			const result = await openPreview('a');
+
+			expect(result.queryByTestId('agent-collection-preview-add')).not.toBeInTheDocument();
+			await userEvent.click(result.getByTestId('agent-collection-preview-remove'));
+
+			expect(removeAgentKnowledgeCollection).toHaveBeenCalledWith({}, 'project-1', 'agent-1', 'a');
+		});
+
+		it('shows the files and blocks the add when no sandbox is configured', async () => {
+			sandbox.configured = false;
+			const result = await openPreview('b');
+
+			expect(result.getByTestId('agent-collection-preview')).toBeInTheDocument();
+			const add = result.getByTestId('agent-collection-preview-add');
+			expect(add).toHaveAttribute('aria-disabled', 'true');
+			await userEvent.click(add);
+
+			expect(addAgentKnowledgeCollection).not.toHaveBeenCalled();
+			expect(result.getByTestId('agent-collection-preview')).toBeInTheDocument();
+		});
+
+		it('opens the collection page in a new tab', async () => {
+			const open = vi.spyOn(window, 'open').mockReturnValue(null);
+			const result = await openPreview('b');
+
+			await userEvent.click(result.getByTestId('agent-collection-preview-open'));
+
+			expect(open).toHaveBeenCalledWith(
+				'/settings/context/collections/project-1/b',
+				'_blank',
+				'noopener',
+			);
+			expect(result.queryByTestId('agent-collections-picker-manage')).not.toBeInTheDocument();
+			open.mockRestore();
+		});
+
+		it('shows the list again when the picker opens after a close', async () => {
+			const result = await openPreview('b');
+
+			await userEvent.click(result.getByTestId('dialog-close-button'));
+			await userEvent.click(result.getByTestId('agent-collections-add'));
+
+			expect(result.queryByTestId('agent-collection-preview')).not.toBeInTheDocument();
+		});
 	});
 });

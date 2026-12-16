@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useAgentsN8nChatVariantC } from '../composables/useAgentsN8nChatVariantC';
 import { missingRequiredFieldIssues } from '../utils/validationIssues';
-import { N8nCard, N8nIcon, N8nTabs, N8nText } from '@n8n/design-system';
+import { N8nButton, N8nCard, N8nIcon, N8nTabs, N8nText } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
 import type {
 	AgentConfigValidationIssue,
@@ -114,6 +114,13 @@ const isMemoryViewAll = ref(false);
 const isCollectionsEnabled = useIsCollectionsEnabled();
 // The full memory list replaces the Knowledge cards.
 const showCollectionsPanel = computed(() => isCollectionsEnabled.value && !isMemoryViewAll.value);
+const collectionsPanel = useTemplateRef('collectionsPanel');
+const availableCollectionsCount = ref(0);
+// The upload box is the larger target, so it points to the collections that exist already.
+const showCollectionsHint = computed(
+	() =>
+		showCollectionsPanel.value && availableCollectionsCount.value > 0 && !childrenDisabled.value,
+);
 
 watch(
 	() => !!props.localConfig?.vectorStores?.length,
@@ -563,6 +570,17 @@ defineExpose({ onSetupTaskAction });
 					v-else-if="activeMainTab === 'knowledge'"
 					data-testid="agent-knowledge-tab-content"
 				>
+					<AgentKnowledgeCollectionsPanel
+						v-if="showCollectionsPanel"
+						ref="collectionsPanel"
+						@update:available-count="availableCollectionsCount = $event"
+						:project-id="projectId"
+						:agent-id="agentId"
+						:agent-name="localConfig?.name"
+						:agent-unsaved="agentUnsaved"
+						:ensure-agent-persisted="ensureAgentPersisted"
+						:disabled="childrenDisabled"
+					/>
 					<AgentPanel
 						v-if="knowledgeBaseEnabled && !isMemoryViewAll"
 						:header="i18n.baseText('agents.builder.files.title')"
@@ -579,17 +597,24 @@ defineExpose({ onSetupTaskAction });
 							data-testid="agent-files-card"
 							@upload-files="emit('upload-files', $event)"
 							@delete-file="(file) => emit('delete-file', file)"
-						/>
+						>
+							<template v-if="showCollectionsHint" #emptyFooter>
+								<N8nButton
+									variant="ghost"
+									size="small"
+									data-testid="agent-files-use-collections"
+									@click="collectionsPanel?.openPicker()"
+								>
+									{{
+										i18n.baseText('agents.builder.files.useCollections', {
+											interpolate: { count: availableCollectionsCount },
+											adjustToNumber: availableCollectionsCount,
+										})
+									}}
+								</N8nButton>
+							</template>
+						</AgentFilesPanel>
 					</AgentPanel>
-					<AgentKnowledgeCollectionsPanel
-						v-if="showCollectionsPanel"
-						:project-id="projectId"
-						:agent-id="agentId"
-						:agent-name="localConfig?.name"
-						:agent-unsaved="agentUnsaved"
-						:ensure-agent-persisted="ensureAgentPersisted"
-						:disabled="childrenDisabled"
-					/>
 					<AgentMemoryEntriesPanel
 						v-if="!agentUnsaved"
 						v-model:show-all="isMemoryViewAll"

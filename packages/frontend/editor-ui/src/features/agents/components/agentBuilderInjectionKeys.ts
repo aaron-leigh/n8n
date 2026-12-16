@@ -27,3 +27,16 @@ export const AGENT_SESSION_ASSISTANT_KEY: InjectionKey<{
 	isAvailable: ComputedRef<boolean>;
 	handoff: (params: AgentTestHandoffParams) => Promise<boolean>;
 }> = Symbol('agentSessionAssistant');
+
+/**
+ * Provided by `AgentBuilderView`. Skills that the agent can use and does not use yet. The empty
+ * Skills row shows them. A host that does not provide the key shows no suggestions.
+ */
+export const AGENT_SKILL_SUGGESTIONS_KEY: InjectionKey<{
+	skills: ComputedRef<Array<{ id: string; name: string; description?: string }>>;
+	/** Skills that the empty row does not name. */
+	moreCount: ComputedRef<number>;
+	/** Skills that the agent can still add. Zero while the row is empty. */
+	moreAvailableCount: ComputedRef<number>;
+	attach: (skillId: string) => Promise<void>;
+}> = Symbol('agentSkillSuggestions');

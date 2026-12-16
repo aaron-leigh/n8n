@@ -22,7 +22,10 @@ const props = withDefaults(
 
 defineSlots<{
 	default?: () => unknown;
+	/** Shows only while the list is empty. */
 	suggestions?: () => unknown;
+	/** Shows after the add button of a list with items. */
+	afterAdd?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -52,6 +55,9 @@ const i18n = useI18n();
 				@add="emit('add')"
 			>
 				<slot />
+				<template v-if="$slots.afterAdd" #afterAdd>
+					<slot name="afterAdd" />
+				</template>
 			</AgentChipRow>
 			<div v-else :class="$style.emptyActions">
 				<N8nButton

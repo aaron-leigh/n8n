@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { AGENT_SKILL_SUGGESTIONS_KEY } from '@/features/agents/components/agentBuilderInjectionKeys';
 import AgentChipButton from '../components/AgentChipButton.vue';
 import AgentSkillsSection from '../components/AgentSkillsSection.vue';
 
@@ -167,6 +168,105 @@ describe('AgentSkillsSection', () => {
 			const wrapper = mountWithTools();
 
 			expect(wrapper.text()).not.toContain('agents.builder.skills.workflowsAlreadyAttached');
+		});
+	});
+
+	describe('suggestions in the empty row', () => {
+		const attach = vi.fn();
+		const mountWithSuggestions = (
+			props: InstanceType<typeof AgentSkillsSection>['$props'],
+			names = ['Refunds', 'Tone of voice'],
+			moreCount = 0,
+			moreAvailableCount = 0,
+		) =>
+			mount(AgentSkillsSection, {
+				props,
+				global: {
+					provide: {
+						[AGENT_SKILL_SUGGESTIONS_KEY as symbol]: {
+							skills: computed(() => names.map((name) => ({ id: name.toLowerCase(), name }))),
+							moreCount: computed(() => moreCount),
+							moreAvailableCount: computed(() => moreAvailableCount),
+							attach,
+						},
+					},
+				},
+			});
+		const suggestions = (wrapper: ReturnType<typeof mountWithSuggestions>) =>
+			wrapper.findAll('[data-testid="agent-skills-suggestion"]');
+
+		it.each(['chipRow', 'subSection'] as const)(
+			'names the skills the agent can add in the %s row',
+			(rowVariant) => {
+				const wrapper = mountWithSuggestions({ skills: [], rowVariant });
+
+				expect(suggestions(wrapper).map((chip) => chip.text())).toEqual([
+					'Refunds',
+					'Tone of voice',
+				]);
+				expect(wrapper.find('[data-testid="agent-skills-suggestions-more"]').exists()).toBe(false);
+			},
+		);
+
+		it('adds a skill from its suggestion', async () => {
+			const wrapper = mountWithSuggestions({ skills: [] });
+
+			await suggestions(wrapper)[1].trigger('click');
+
+			expect(attach).toHaveBeenCalledWith('tone of voice');
+			expect(wrapper.emitted('add-skill')).toBeUndefined();
+		});
+
+		it('opens the picker from the more chip', async () => {
+			const wrapper = mountWithSuggestions({ skills: [] }, ['Refunds'], 4);
+			const more = wrapper.get('[data-testid="agent-skills-suggestions-more"]');
+
+			expect(more.text()).toBe('agents.builder.skills.suggestions.more 4');
+			await more.trigger('click');
+
+			expect(wrapper.emitted('add-skill')).toHaveLength(1);
+		});
+
+		it('shows no suggestions when the agent has a skill', () => {
+			const wrapper = mountWithSuggestions({ skills: [{ id: 'first', skill }] });
+
+			expect(suggestions(wrapper)).toHaveLength(0);
+		});
+
+		it('shows no suggestions to a user who cannot edit the agent', () => {
+			const wrapper = mountWithSuggestions({ skills: [], disabled: true });
+
+			expect(suggestions(wrapper)).toHaveLength(0);
+		});
+
+		it.each(['chipRow', 'subSection'] as const)(
+			'counts the skills left to add in a %s row with skills',
+			async (rowVariant) => {
+				const wrapper = mountWithSuggestions(
+					{ skills: [{ id: 'first', skill }], rowVariant },
+					[],
+					0,
+					4,
+				);
+				const hint = wrapper.get('[data-testid="agent-skills-more-available"]');
+
+				expect(hint.text()).toBe('agents.builder.skills.moreAvailable 4');
+				await hint.trigger('click');
+
+				expect(wrapper.emitted('add-skill')).toHaveLength(1);
+			},
+		);
+
+		it('shows no count in an empty row', () => {
+			const wrapper = mountWithSuggestions({ skills: [] }, ['Refunds'], 0, 0);
+
+			expect(wrapper.find('[data-testid="agent-skills-more-available"]').exists()).toBe(false);
+		});
+
+		it('shows no suggestions when the host provides none', () => {
+			const wrapper = mount(AgentSkillsSection, { props: { skills: [] } });
+
+			expect(suggestions(wrapper)).toHaveLength(0);
 		});
 	});
 });

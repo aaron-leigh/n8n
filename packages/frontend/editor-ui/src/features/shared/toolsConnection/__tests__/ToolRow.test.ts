@@ -121,6 +121,26 @@ describe('ToolRow', () => {
 			});
 		}
 
+		it('opens a collection when the host can show its files', async () => {
+			const previewable = { ...collection, previewable: true };
+			const { getByTestId, emitted } = renderCollection(previewable);
+
+			await userEvent.click(getByTestId('tools-connection-row-main'));
+
+			expect(emitted('open-detail')).toEqual([[previewable]]);
+			expect(emitted('connect')).toBeUndefined();
+			expect(getByTestId('tools-connection-row-open-hint')).toBeInTheDocument();
+		});
+
+		it('does not open a collection when the host cannot show its files', async () => {
+			const { getByTestId, queryByTestId, emitted } = renderCollection(collection);
+
+			await userEvent.click(getByTestId('tools-connection-row-main'));
+
+			expect(emitted('open-detail')).toBeUndefined();
+			expect(queryByTestId('tools-connection-row-open-hint')).not.toBeInTheDocument();
+		});
+
 		it('adds a collection that is not on the agent', async () => {
 			const { getByRole, getByTestId, emitted } = renderCollection(collection);
 

@@ -83,6 +83,8 @@ const emit = defineEmits<{
 	'update:open': [value: boolean];
 	'update:title': [value: string];
 	back: [];
+	/** Emitted when Escape would close the dialog. Prevent it to keep the dialog open. */
+	escapeKeyDown: [event: KeyboardEvent];
 	interactOutside: [event: Event];
 	/** Emitted after the dialog closes. Prevent it to move focus somewhere else than the opener. */
 	closeAutoFocus: [event: Event];
@@ -123,7 +125,11 @@ function onEscapeKeyDown(event: KeyboardEvent) {
 	const isOutsideDialog =
 		event.target instanceof Node &&
 		!bodyElement()?.closest('[role="dialog"]')?.contains(event.target);
-	if (dismissalBlocked.value || isOutsideDialog) event.preventDefault();
+	if (dismissalBlocked.value || isOutsideDialog) {
+		event.preventDefault();
+		return;
+	}
+	emit('escapeKeyDown', event);
 }
 
 function onInteractOutside(event: Event) {

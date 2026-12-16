@@ -865,6 +865,18 @@ export function useAgentCapabilitiesActions(deps: UseAgentCapabilitiesActionsDep
 		});
 	}
 
+	/** Adds a skill of the library without the picker, for a suggestion in the empty Skills row. */
+	async function onAttachLibrarySkill(skillId: string) {
+		const targetProjectId = projectId.value;
+		const targetAgentId = agentId.value;
+		const isCurrentTarget = () =>
+			projectId.value === targetProjectId && agentId.value === targetAgentId;
+		await attachSkillRef(
+			isCurrentTarget,
+			async () => await getSkillDetail(rootStore.restApiContext, skillId),
+		);
+	}
+
 	async function attachSkillRef(
 		isCurrentTarget: () => boolean,
 		loadSkill: () => Promise<SkillDetail>,
@@ -1074,6 +1086,7 @@ export function useAgentCapabilitiesActions(deps: UseAgentCapabilitiesActionsDep
 		onOpenToolFromList,
 		onRemoveTool,
 		onOpenAddSkillModal,
+		onAttachLibrarySkill,
 		onOpenSkillFromList,
 		onRemoveSkill,
 		onToggleTask,

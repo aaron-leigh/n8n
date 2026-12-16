@@ -12,10 +12,10 @@ import { useI18n } from '@n8n/i18n';
 import { formatMbOrGb } from '@n8n/utils/number/bytes';
 import { computed, ref, watch } from 'vue';
 
+import AgentKnowledgeFileMeta from '@/features/agents/components/AgentKnowledgeFileMeta.vue';
 import AgentModal from '@/features/agents/components/modals/AgentModal.vue';
 import { useAgentTelemetry } from '@/features/agents/composables/useAgentTelemetry';
 import {
-	formatKnowledgeFileSize,
 	getKnowledgeFileKind,
 	type KnowledgeFileSummary,
 } from '@/features/agents/utils/knowledgeFile';
@@ -23,7 +23,8 @@ import {
 const props = withDefaults(
 	defineProps<{
 		open: boolean;
-		file: KnowledgeFileSummary | null;
+		/** With `createdAt`, the viewer shows when the file last changed. */
+		file: (KnowledgeFileSummary & { createdAt?: string }) | null;
 		/** Each open and each retry calls it. */
 		loadContent: (file: KnowledgeFileSummary) => Promise<KnowledgeFileContentDto>;
 		source: 'agent' | 'collection';
@@ -53,9 +54,6 @@ let loadId = 0;
 let openTracked = false;
 
 const fileName = computed(() => props.file?.fileName ?? '');
-const fileSize = computed(() =>
-	props.file ? formatKnowledgeFileSize(props.file.fileSizeBytes, i18n) : '',
-);
 const fileKind = computed(() => (props.file ? getKnowledgeFileKind(props.file) : 'other'));
 // A cut text that starts with blank lines still has text after the cut.
 const isEmpty = computed(
@@ -110,21 +108,16 @@ watch(
 		:show-cancel="false"
 		:busy="props.deleting"
 		body-tone="subtle"
-		title-suffix-align="baseline"
 		body-max-height="calc(var(--spacing--5xl) * 2)"
 		data-testid="agent-knowledge-file-modal"
 		@update:open="emit('update:open', $event)"
 	>
-		<template #titleSuffix>
-			<N8nText step="xs" color="text-light" data-testid="agent-knowledge-file-size">
-				{{ fileSize }}
-			</N8nText>
-		</template>
-
-		<template v-if="content && (fileKind === 'pdf' || content.truncated)" #headerNotice>
+		<!-- Above the body and not beside the title: a long file name leaves no room there. -->
+		<template v-if="props.file" #headerNotice>
+			<AgentKnowledgeFileMeta :file="props.file" />
 			<!-- A note, not the callout's default alert: the text is not an error. -->
 			<N8nCallout
-				v-if="fileKind === 'pdf'"
+				v-if="content && fileKind === 'pdf'"
 				theme="info"
 				role="note"
 				data-testid="agent-knowledge-file-pdf-note"
@@ -132,7 +125,7 @@ watch(
 				{{ i18n.baseText('agents.builder.files.viewer.pdfNote') }}
 			</N8nCallout>
 			<N8nCallout
-				v-if="content.truncated"
+				v-if="content?.truncated"
 				theme="info"
 				role="note"
 				data-testid="agent-knowledge-file-truncated-note"

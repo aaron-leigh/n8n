@@ -14,11 +14,12 @@ import { useI18n, type BaseTextKey } from '@n8n/i18n';
 import { ElSkeletonItem } from 'element-plus';
 import { ALLOWED_AGENT_FILE_EXTENSIONS, type KnowledgeFileContentDto } from '@n8n/api-types';
 
-import { convertToDisplayDate } from '@/app/utils/formatters/dateFormatter';
 import { useAgentTelemetry } from '../composables/useAgentTelemetry';
 import {
+	formatKnowledgeFileDate,
 	formatKnowledgeFileSize,
 	getKnowledgeFileKind,
+	getKnowledgeFileTypeLabel,
 	type KnowledgeFileKind,
 	type KnowledgeFileListItem,
 	type KnowledgeFileSummary,
@@ -57,6 +58,11 @@ const props = withDefaults(
 const emit = defineEmits<{
 	'upload-files': [files: File[]];
 	'delete-file': [file: T];
+}>();
+
+defineSlots<{
+	/** Renders under the upload button of the empty state, for another way to add knowledge. */
+	emptyFooter?: () => unknown;
 }>();
 
 type FileAction = 'delete';
@@ -110,29 +116,16 @@ const FILE_ICONS: Record<KnowledgeFileKind, IconName> = {
 	other: 'file',
 };
 
-const FILE_TYPE_KEYS: Record<KnowledgeFileKind, BaseTextKey> = {
-	csv: 'agents.builder.files.type.csv',
-	pdf: 'agents.builder.files.type.pdf',
-	markdown: 'agents.builder.files.type.markdown',
-	txt: 'agents.builder.files.type.txt',
-	other: 'agents.builder.files.type.file',
-};
-
 function getFileIcon(file: T) {
 	return FILE_ICONS[getKnowledgeFileKind(file)];
 }
 
 function getFileType(file: T) {
-	return i18n.baseText(FILE_TYPE_KEYS[getKnowledgeFileKind(file)]);
+	return getKnowledgeFileTypeLabel(file, i18n);
 }
 
 function formatFileSize(bytes: number) {
 	return formatKnowledgeFileSize(bytes, i18n);
-}
-
-function formatDate(fullDate: string) {
-	const { date, time } = convertToDisplayDate(fullDate);
-	return `${date} ${time}`;
 }
 
 const rowActions = computed<Array<ActionDropdownItem<FileAction>>>(() => [
@@ -202,22 +195,25 @@ function onFilesSelected(event: Event) {
 		>
 			<!-- The panel owns this button: the EmptyState button cannot take focus when it is disabled. -->
 			<template v-if="!props.readOnly" #additionalContent>
-				<N8nTooltip
-					as-child
-					:content="props.uploadDisabledReason"
-					:disabled="!props.uploadDisabledReason"
-					:show-after="0"
-					placement="top"
-				>
-					<N8nButton
-						:disabled="isUploadDisabled"
-						:focusable-when-disabled="!!props.uploadDisabledReason"
-						data-testid="agent-files-empty-upload"
-						@click="openFilePicker"
+				<div :class="$style.emptyActions">
+					<N8nTooltip
+						as-child
+						:content="props.uploadDisabledReason"
+						:disabled="!props.uploadDisabledReason"
+						:show-after="0"
+						placement="top"
 					>
-						{{ uploadButtonLabel }}
-					</N8nButton>
-				</N8nTooltip>
+						<N8nButton
+							:disabled="isUploadDisabled"
+							:focusable-when-disabled="!!props.uploadDisabledReason"
+							data-testid="agent-files-empty-upload"
+							@click="openFilePicker"
+						>
+							{{ uploadButtonLabel }}
+						</N8nButton>
+					</N8nTooltip>
+					<slot name="emptyFooter" />
+				</div>
 			</template>
 		</N8nEmptyState>
 		<div v-else :class="$style.tableContainer">
@@ -255,7 +251,7 @@ function onFilesSelected(event: Event) {
 							</N8nBadge>
 						</td>
 						<td :class="$style.dateCell" data-testid="agent-file-created-at">
-							{{ formatDate(file.createdAt) }}
+							{{ formatKnowledgeFileDate(file.createdAt) }}
 						</td>
 						<td :class="$style.typeCell" data-testid="agent-file-type">
 							{{ getFileType(file) }}
@@ -337,6 +333,13 @@ function onFilesSelected(event: Event) {
 	flex-direction: column;
 	gap: var(--spacing--xs);
 	width: 100%;
+}
+
+.emptyActions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--spacing--2xs);
 }
 
 .toolbar {

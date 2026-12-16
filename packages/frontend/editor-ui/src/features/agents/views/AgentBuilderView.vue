@@ -75,6 +75,7 @@ import {
 	updateAgentSkill,
 } from '../composables/useAgentApi';
 import { useAgentKnowledge } from '../composables/useAgentKnowledge';
+import { useAgentSkillSuggestions } from '@/features/agents/composables/useAgentSkillSuggestions';
 import { useAgentIntegrationsCatalog } from '../composables/useAgentIntegrationsCatalog';
 import { useN8nChatChannel } from '../channels/n8nChat/useN8nChatChannel';
 import type {
@@ -2427,6 +2428,14 @@ const caps = useAgentCapabilitiesActions({
 // Top-level alias so the template auto-unwraps the ref (nested `caps.appliedSkills`
 // access is not unwrapped by the template compiler).
 const appliedSkills = caps.appliedSkills;
+useAgentSkillSuggestions({
+	agentId,
+	initialized,
+	isUnsaved,
+	canEdit: effectiveCanEditAgent,
+	attachedSkillIds: computed(() => appliedSkills.value.map(({ id }) => id)),
+	attach: caps.onAttachLibrarySkill,
+});
 
 function replaceConfigAndScheduleSave(nextConfig: AgentJsonConfig) {
 	markConfigDraftEdited();

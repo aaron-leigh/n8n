@@ -157,6 +157,8 @@ export interface CollectionConnectionItem extends BaseConnectionItem {
 	summary: string;
 	/** Disables only the Add action and shows this reason in its tooltip. Remove stays usable. */
 	addDisabledReason?: string;
+	/** The host shows the files of the collection when the user clicks the row. */
+	previewable?: boolean;
 }
 
 export type ToolConnectionItem =

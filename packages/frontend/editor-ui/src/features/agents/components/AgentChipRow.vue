@@ -23,6 +23,8 @@ defineSlots<{
 	add?: () => unknown;
 	/** Renders after the add button, for empty-state suggestions. */
 	suggestions?: () => unknown;
+	/** Renders after the add button of a row with items, for a note about what is left to add. */
+	afterAdd?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -81,6 +83,7 @@ const emit = defineEmits<{
 				</N8nButton>
 
 				<slot v-if="$slots.suggestions" name="suggestions" />
+				<slot v-if="$slots.afterAdd && props.itemCount > 0" name="afterAdd" />
 			</div>
 
 			<div v-if="$slots.extra" :class="$style.extra" :inert="props.disabled || undefined">

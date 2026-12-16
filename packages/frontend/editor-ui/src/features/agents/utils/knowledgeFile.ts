@@ -1,5 +1,7 @@
 import type { AgentFileDto } from '@n8n/api-types';
-import type { useI18n } from '@n8n/i18n';
+import type { BaseTextKey, useI18n } from '@n8n/i18n';
+
+import { convertToDisplayDate } from '@/app/utils/formatters/dateFormatter';
 
 /** The fields that agent files and collection files share, so one viewer serves both. */
 export type KnowledgeFileSummary = Pick<
@@ -24,6 +26,34 @@ export function getKnowledgeFileKind(
 	}
 	if (extension === 'txt' || file.mimeType === 'text/plain') return 'txt';
 	return 'other';
+}
+
+const FILE_TYPE_KEYS: Record<KnowledgeFileKind, BaseTextKey> = {
+	csv: 'agents.builder.files.type.csv',
+	pdf: 'agents.builder.files.type.pdf',
+	markdown: 'agents.builder.files.type.markdown',
+	txt: 'agents.builder.files.type.txt',
+	other: 'agents.builder.files.type.file',
+};
+
+export function getKnowledgeFileTypeLabel(
+	file: Pick<KnowledgeFileSummary, 'fileName' | 'mimeType'>,
+	i18n: ReturnType<typeof useI18n>,
+): string {
+	return i18n.baseText(FILE_TYPE_KEYS[getKnowledgeFileKind(file)]);
+}
+
+/** The date and the time, as the file list and the file viewer show them. */
+export function formatKnowledgeFileDate(fullDate: string): string {
+	const { date, time } = convertToDisplayDate(fullDate);
+	return `${date} ${time}`;
+}
+
+/** The date with the year, and the time with the time zone, for a tooltip. */
+export function formatKnowledgeFileFullDate(fullDate: string, locale?: string): string {
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'long' }).format(
+		new Date(fullDate),
+	);
 }
 
 export function formatKnowledgeFileSize(bytes: number, i18n: ReturnType<typeof useI18n>): string {

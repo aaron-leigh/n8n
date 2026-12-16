@@ -114,10 +114,11 @@ const addDisabledReason = computed(() =>
 );
 // Skill rows never had an icon, so they stay icon-less in a picker that does not opt in.
 const isIconless = computed(() => props.iconless || props.item.kind === 'skill');
-// A collection row has nothing to open in the picker. Its buttons do all the work.
-const isRowNavigable = computed(
-	() => props.item.kind !== 'service' && props.item.kind !== 'collection',
-);
+// A collection row opens only when the host can show the files of the collection.
+const isRowNavigable = computed(() => {
+	if (props.item.kind === 'collection') return props.item.previewable === true;
+	return props.item.kind !== 'service';
+});
 
 const restriction = computed(() =>
 	props.item.kind === 'node' ? props.item.restriction : undefined,
@@ -322,6 +323,14 @@ function handleConnect() {
 									>{{ item.title }}</N8nText
 								>
 							</N8nTooltip>
+							<N8nIcon
+								v-if="item.kind === 'collection' && item.previewable"
+								icon="chevron-right"
+								:size="14"
+								:class="$style.openHint"
+								aria-hidden="true"
+								data-test-id="tools-connection-row-open-hint"
+							/>
 							<N8nTooltip
 								v-if="item.verified"
 								:content="i18n.baseText('communityNodeInfo.approved')"
@@ -671,6 +680,18 @@ function handleConnect() {
 .titleClamped {
 	min-width: 0;
 	@include utils.utils-ellipsis;
+}
+
+/** Says that the row opens. The colour gets stronger with the pointer or the focus on the row. */
+.openHint {
+	flex-shrink: 0;
+	color: var(--text-color--subtler);
+	transition: color 120ms ease;
+
+	.mainAction:hover &,
+	.mainAction:focus-visible & {
+		color: var(--text-color);
+	}
 }
 
 .verifiedIcon {

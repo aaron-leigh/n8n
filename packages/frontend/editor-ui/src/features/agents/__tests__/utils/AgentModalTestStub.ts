@@ -20,8 +20,21 @@ export const AgentModalTestStub = defineComponent({
 		trapFocus: { type: Boolean, default: true },
 		disableOutsidePointerEvents: { type: Boolean, default: true },
 	},
-	emits: ['update:open', 'update:title', 'back', 'interactOutside', 'closeAutoFocus'],
+	emits: [
+		'update:open',
+		'update:title',
+		'back',
+		'escapeKeyDown',
+		'interactOutside',
+		'closeAutoFocus',
+	],
 	setup(props, { emit }) {
+		// Like the real dialog, Escape closes the dialog unless the caller prevents it.
+		function onEscape(event: KeyboardEvent) {
+			emit('escapeKeyDown', event);
+			if (!event.defaultPrevented) emit('update:open', false);
+		}
+
 		// Like the real dialog, ask the caller where focus goes once the dialog has closed.
 		watch(
 			() => props.open,
@@ -31,6 +44,7 @@ export const AgentModalTestStub = defineComponent({
 				emit('closeAutoFocus', new Event('focus.autoFocusOnUnmount', { cancelable: true }));
 			},
 		);
+		return { onEscape };
 	},
 	template: `
 		<section
@@ -44,6 +58,7 @@ export const AgentModalTestStub = defineComponent({
 			:data-body-flush="bodyFlush"
 			:data-fixed-size="fixedSize"
 			:data-header-divider-tone="headerDividerTone"
+			@keydown.esc="onEscape"
 		>
 			<header>
 				<button
