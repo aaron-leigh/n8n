@@ -28,7 +28,6 @@ import {
 import { useAgentTelemetry } from '@/features/agents/composables/useAgentTelemetry';
 import { useAgentProjectBreadcrumb } from '@/features/agents/composables/useAgentProjectBreadcrumb';
 import AgentCollectionPreview from './AgentCollectionPreview.vue';
-import AgentMoreAvailableLink from './AgentMoreAvailableLink.vue';
 import AgentChipRow from './AgentChipRow.vue';
 import AgentPanel from './AgentPanel.vue';
 import AgentRemovableChip from './AgentRemovableChip.vue';
@@ -103,7 +102,7 @@ const collectionsUsedByAgent = computed(() =>
 	collections.value.filter(({ usedByAgent }) => usedByAgent),
 );
 
-/** The empty row names this many collections. The rest are behind the "more" chip. */
+/** The empty row names this many collections. The add button counts the rest. */
 const MAX_SUGGESTED_COLLECTIONS = 3;
 /**
  * Collections that the row can offer. Without a sandbox an add does nothing, so the row offers
@@ -123,9 +122,14 @@ const suggestedCollections = computed(() =>
 const moreSuggestedCount = computed(
 	() => availableCollections.value.length - suggestedCollections.value.length,
 );
-// A row with collections shows no names, so a count says that the project has more.
-const moreAvailableCount = computed(() =>
-	isRowEmpty.value ? 0 : availableCollections.value.length,
+// The caption after the add button counts the collections that the row does not name: all of them in a row with
+// collections, and the ones after the suggestions in an empty row.
+const moreAvailableHint = computed(() =>
+	moreSuggestedCount.value > 0
+		? i18n.baseText('agents.builder.suggestions.moreAvailable', {
+				interpolate: { count: moreSuggestedCount.value },
+			})
+		: undefined,
 );
 watch(
 	() => availableCollections.value.length,
@@ -379,28 +383,21 @@ function openManageCollections() {
 	>
 		<AgentChipRow
 			:label="i18n.baseText('agents.builder.collections.label')"
+			:show-label="false"
 			:item-count="collectionsUsedByAgent.length"
 			:add-label="i18n.baseText('agents.builder.collections.add')"
 			add-button-test-id="agent-collections-add"
+			:add-hint="moreAvailableHint"
 			:disabled="props.disabled"
 			@add="openPicker"
 		>
-			<template v-if="moreAvailableCount > 0" #afterAdd>
-				<AgentMoreAvailableLink
-					:count="moreAvailableCount"
-					test-id="agent-collections-more-available"
-					@click="openPicker"
-				/>
-			</template>
 			<template v-if="suggestedCollections.length > 0" #suggestions>
 				<AgentSuggestedChips
 					:items="suggestedCollections"
-					:more-count="moreSuggestedCount"
 					:label="i18n.baseText('agents.builder.collections.suggestions.label')"
 					:add-aria-label="suggestionAriaLabel"
 					test-id="agent-collections-suggestion"
 					@add="setMembership($event.id, true)"
-					@more="openPicker"
 				>
 					<template #tooltip="{ item }">
 						<div>{{ item.name }} · {{ fileCountLabel(item.fileCount) }}</div>

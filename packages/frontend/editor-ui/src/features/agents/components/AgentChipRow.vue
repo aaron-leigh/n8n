@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useId } from 'vue';
+
 import { N8nButton, N8nIcon, N8nText, N8nTooltip } from '@n8n/design-system';
 
 const props = withDefaults(
@@ -7,11 +9,17 @@ const props = withDefaults(
 		itemCount: number;
 		addLabel: string;
 		addButtonTestId?: string;
+		/**
+		 * Plain text after the add button, such as "6 more available". It tells what the row can
+		 * still add. It is not a control: the add button stays the only way to open the picker.
+		 */
+		addHint?: string;
 		disabled?: boolean;
 		showLabel?: boolean;
 	}>(),
 	{
 		addButtonTestId: undefined,
+		addHint: undefined,
 		disabled: false,
 		showLabel: true,
 	},
@@ -23,13 +31,13 @@ defineSlots<{
 	add?: () => unknown;
 	/** Renders after the add button, for empty-state suggestions. */
 	suggestions?: () => unknown;
-	/** Renders after the add button of a row with items, for a note about what is left to add. */
-	afterAdd?: () => unknown;
 }>();
 
 const emit = defineEmits<{
 	add: [];
 }>();
+
+const hintId = useId();
 </script>
 
 <template>
@@ -56,6 +64,7 @@ const emit = defineEmits<{
 						size="medium"
 						icon-only
 						:aria-label="props.addLabel"
+						:aria-describedby="props.addHint ? hintId : undefined"
 						:disabled="props.disabled"
 						focusable-when-disabled
 						:data-testid="props.addButtonTestId"
@@ -72,6 +81,7 @@ const emit = defineEmits<{
 					:class="$style.emptyAddButton"
 					variant="ghost"
 					size="medium"
+					:aria-describedby="props.addHint ? hintId : undefined"
 					:disabled="props.disabled"
 					:data-testid="props.addButtonTestId"
 					@click="emit('add')"
@@ -83,7 +93,17 @@ const emit = defineEmits<{
 				</N8nButton>
 
 				<slot v-if="$slots.suggestions" name="suggestions" />
-				<slot v-if="$slots.afterAdd && props.itemCount > 0" name="afterAdd" />
+
+				<N8nText
+					v-if="props.addHint"
+					:id="hintId"
+					:class="$style.hint"
+					size="small"
+					color="text-light"
+					:data-testid="props.addButtonTestId ? `${props.addButtonTestId}-hint` : undefined"
+				>
+					{{ props.addHint }}
+				</N8nText>
 			</div>
 
 			<div v-if="$slots.extra" :class="$style.extra" :inert="props.disabled || undefined">
@@ -137,6 +157,10 @@ const emit = defineEmits<{
 		--button--color: var(--text-color);
 		background-color: transparent;
 	}
+}
+
+.hint {
+	white-space: nowrap;
 }
 
 .extra {

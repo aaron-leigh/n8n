@@ -65,13 +65,6 @@ export function formatKnowledgeFileDate(fullDate: string): string {
 	return `${date} ${time}`;
 }
 
-/** The date with the year, and the time with the time zone, for a tooltip. */
-export function formatKnowledgeFileFullDate(fullDate: string, locale?: string): string {
-	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'long' }).format(
-		new Date(fullDate),
-	);
-}
-
 export function formatKnowledgeFileSize(bytes: number, i18n: ReturnType<typeof useI18n>): string {
 	if (bytes < 1024) {
 		return i18n.baseText('agents.builder.files.size.bytes', { interpolate: { bytes } });

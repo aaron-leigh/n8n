@@ -84,7 +84,6 @@ describe('AgentKnowledgeFileModal', () => {
 
 		const updated = await screen.findByTestId('knowledge-file-meta-updated');
 		expect(updated).toHaveTextContent(/^Updated .+ ago$/);
-		expect(updated.querySelector('time')).toHaveAttribute('datetime', '2025-03-04T10:20:30.000Z');
 	});
 
 	it('keeps the details of the file above the text that scrolls', async () => {

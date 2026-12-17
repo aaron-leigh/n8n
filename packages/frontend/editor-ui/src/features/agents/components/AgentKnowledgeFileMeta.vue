@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { N8nText, N8nTooltip } from '@n8n/design-system';
+import { N8nText } from '@n8n/design-system';
 import { useI18n } from '@n8n/i18n';
-import { useRootStore } from '@n8n/stores/useRootStore';
 import { computed } from 'vue';
 
 import TimeAgo from '@/app/components/TimeAgo.vue';
 import {
-	formatKnowledgeFileFullDate,
 	formatKnowledgeFileSize,
 	getKnowledgeFileTypeLabel,
 	type KnowledgeFileSummary,
@@ -21,15 +19,9 @@ const props = defineProps<{
 }>();
 
 const i18n = useI18n();
-const rootStore = useRootStore();
 
 const type = computed(() => getKnowledgeFileTypeLabel(props.file, i18n));
 const size = computed(() => formatKnowledgeFileSize(props.file.fileSizeBytes, i18n));
-const fullDate = computed(() =>
-	props.file.createdAt
-		? formatKnowledgeFileFullDate(props.file.createdAt, rootStore.defaultLocale)
-		: undefined,
-);
 </script>
 
 <template>
@@ -50,12 +42,8 @@ const fullDate = computed(() =>
 				data-testid="knowledge-file-meta-updated"
 			>
 				{{ i18n.baseText('agents.builder.files.updatedLabel') }}
-				<!-- The age answers "is this file old?". The tooltip has the exact time. -->
-				<N8nTooltip :content="fullDate" placement="top">
-					<time :datetime="props.file.createdAt" tabindex="0" :class="$style.time">
-						<TimeAgo :date="props.file.createdAt" />
-					</time>
-				</N8nTooltip>
+				<!-- The age answers "is this file old?". The component gives the exact time on hover. -->
+				<TimeAgo :date="props.file.createdAt" />
 			</span>
 		</span>
 	</N8nText>
@@ -86,15 +74,6 @@ const fullDate = computed(() =>
 		inset-inline-start: 0;
 		width: var(--knowledge-file-meta--gap);
 		text-align: center;
-	}
-}
-
-.time {
-	border-radius: var(--radius--2xs);
-
-	&:focus-visible {
-		outline: var(--focus--border-width) solid var(--focus--border-color);
-		outline-offset: 2px;
 	}
 }
 </style>

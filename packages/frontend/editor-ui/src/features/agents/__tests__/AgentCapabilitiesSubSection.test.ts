@@ -40,6 +40,19 @@ describe('AgentCapabilitiesSubSection', () => {
 		expect(queryByText('Suggested tool')).not.toBeInTheDocument();
 	});
 
+	it('puts the add button before the suggestions and shows the hint as plain text', () => {
+		const { getAllByRole, getByRole, getByText } = renderComponent({
+			props: { addHint: '4 more available' },
+			slots: { suggestions: '<button>Suggested tool</button>' },
+		});
+		const add = getByRole('button', { name: 'Add tool' });
+
+		expect(add).not.toHaveTextContent('4 more available');
+		expect(add).toHaveAccessibleDescription('4 more available');
+		expect(getByText('4 more available').closest('button')).toBeNull();
+		expect(getAllByRole('button')).toEqual([add, getByRole('button', { name: 'Suggested tool' })]);
+	});
+
 	it('shows an icon-only add button after the items when the list has items', async () => {
 		const user = userEvent.setup();
 		const { getAllByRole, getByRole, emitted } = renderComponent({

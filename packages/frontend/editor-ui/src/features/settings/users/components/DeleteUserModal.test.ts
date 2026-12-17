@@ -11,7 +11,6 @@ import userEvent from '@testing-library/user-event';
 import { useUsersStore } from '@n8n/stores/users.store';
 import { useProjectsStore } from '@/features/collaboration/projects/projects.store';
 import { ROLE, type UsersList, type User } from '@n8n/api-types';
-import { useSettingsStore } from '@n8n/stores/settings.store';
 
 const collections = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/features/shared/knowledge/useCollectionsAvailability', async () => {
@@ -205,103 +204,29 @@ describe('DeleteUserModal', () => {
 		});
 	});
 
-	describe('what the options say', () => {
-		const renderForUser = () =>
-			renderModal({
+	it.each([
+		[
+			false,
+			'Transfer their workflows, credentials and data tables to another user or project',
+			'Delete their workflows, credentials and data tables',
+		],
+		[
+			true,
+			'Transfer their workflows, credentials, data tables and collections to another user or project',
+			'Delete their workflows, credentials, data tables and collections',
+		],
+	])(
+		'names collections in the options only when collections are enabled (%s)',
+		(enabled, transferLabel, deleteLabel) => {
+			collections.enabled = enabled;
+			const { getByText } = renderModal({
 				props: { modalName: DELETE_USER_MODAL_KEY, data: { userId: user.id } },
 				global,
 				pinia,
 			});
 
-		it('has short option names and lists what each option does before the choice', () => {
-			const { getByText, getByTestId } = renderForUser();
-
-			expect(getByText('Transfer their data to another user or project')).toBeInTheDocument();
-			expect(getByText('Delete their data')).toBeInTheDocument();
-			expect(getByTestId('delete-user-transfer-includes')).toHaveTextContent(
-				'Moves their workflows, credentials and data tables.',
-			);
-			expect(getByTestId('delete-user-delete-includes')).toHaveTextContent(
-				'Deletes their workflows, credentials and data tables.',
-			);
-		});
-
-		it.each([
-			{
-				collectionsOn: true,
-				agentsOn: true,
-				moves: 'Moves their workflows, credentials, data tables and collections.',
-				deletes: 'Deletes their workflows, credentials, data tables, collections and agents.',
-			},
-			{
-				collectionsOn: true,
-				agentsOn: false,
-				moves: 'Moves their workflows, credentials, data tables and collections.',
-				deletes: 'Deletes their workflows, credentials, data tables and collections.',
-			},
-			{
-				collectionsOn: false,
-				agentsOn: true,
-				moves: 'Moves their workflows, credentials and data tables.',
-				deletes: 'Deletes their workflows, credentials, data tables and agents.',
-			},
-		])(
-			'names only what the instance has (collections: $collectionsOn, agents: $agentsOn)',
-			({ collectionsOn, agentsOn, moves, deletes }) => {
-				collections.enabled = collectionsOn;
-				mockedStore(useSettingsStore).isAgentsEnabled = agentsOn;
-
-				const { getByTestId } = renderForUser();
-
-				expect(getByTestId('delete-user-transfer-includes')).toHaveTextContent(moves);
-				expect(getByTestId('delete-user-delete-includes')).toHaveTextContent(deletes);
-			},
-		);
-
-		it('ties the text under each option to the option', () => {
-			mockedStore(useSettingsStore).isAgentsEnabled = true;
-
-			const { getAllByRole, getByTestId } = renderForUser();
-			const [transfer, remove] = getAllByRole('radio');
-
-			const transferDetails = document.getElementById(
-				transfer.getAttribute('aria-describedby') ?? '',
-			);
-			expect(transferDetails).toContainElement(getByTestId('delete-user-transfer-includes'));
-			expect(transferDetails).toContainElement(getByTestId('delete-user-agents-warning'));
-			expect(remove).toHaveAttribute(
-				'aria-describedby',
-				getByTestId('delete-user-delete-includes').id,
-			);
-		});
-
-		it('warns before the choice that a transfer deletes the agents', () => {
-			collections.enabled = true;
-			mockedStore(useSettingsStore).isAgentsEnabled = true;
-
-			const { getByTestId } = renderForUser();
-
-			expect(getByTestId('delete-user-agents-warning')).toHaveTextContent(
-				'Their agents are deleted, not moved. Collections move to the new project. Add them to an agent there to use them.',
-			);
-		});
-
-		it('warns only about the agents when the instance has no collections', () => {
-			mockedStore(useSettingsStore).isAgentsEnabled = true;
-
-			const { getByTestId } = renderForUser();
-
-			expect(getByTestId('delete-user-agents-warning')).toHaveTextContent(
-				/^Their agents are deleted, not moved\.$/,
-			);
-		});
-
-		it('shows no warning when the instance has no agents', () => {
-			mockedStore(useSettingsStore).isAgentsEnabled = false;
-
-			const { queryByTestId } = renderForUser();
-
-			expect(queryByTestId('delete-user-agents-warning')).not.toBeInTheDocument();
-		});
-	});
+			expect(getByText(transferLabel)).toBeInTheDocument();
+			expect(getByText(deleteLabel)).toBeInTheDocument();
+		},
+	);
 });

@@ -692,19 +692,26 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			await waitFor(() =>
 				expect(suggestionNames(result)).toEqual(['Collection a', 'Collection b', 'Collection c']),
 			);
-			expect(result.getByTestId('agent-collections-suggestions-more')).toHaveTextContent(
-				'agents.builder.suggestions.more 2',
+			const add = result.getByTestId('agent-collections-add');
+			expect(add).toHaveTextContent('agents.builder.collections.add');
+			// The add button comes before the suggestions. The count is plain text.
+			expect(
+				add.compareDocumentPosition(result.getAllByTestId('agent-collections-suggestion')[0]) &
+					Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+			expect(result.getByTestId('agent-collections-add-hint')).toHaveTextContent(
+				'agents.builder.suggestions.moreAvailable 2',
 			);
 			expect(result.emitted('update:availableCount')?.at(-1)).toEqual([5]);
 		});
 
-		it('shows no more chip when the row names every collection', async () => {
+		it('shows no count when the row names every collection', async () => {
 			listAgentKnowledgeCollections.mockResolvedValue([collection('a'), collection('b')]);
 
 			const result = await render();
 
 			await waitFor(() => expect(suggestionNames(result)).toHaveLength(2));
-			expect(result.queryByTestId('agent-collections-suggestions-more')).not.toBeInTheDocument();
+			expect(result.queryByTestId('agent-collections-add-hint')).not.toBeInTheDocument();
 		});
 
 		it('shows no suggestions when the agent uses a collection', async () => {
@@ -750,13 +757,18 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			expect(result.queryByTestId('agent-collections-suggestions')).not.toBeInTheDocument();
 		});
 
-		it('opens the picker from the more chip', async () => {
+		it('opens the picker from the add button beside the count', async () => {
 			listAgentKnowledgeCollections.mockResolvedValue(
 				['a', 'b', 'c', 'd'].map((id) => collection(id)),
 			);
 			const result = await render();
 
-			await userEvent.click(await result.findByTestId('agent-collections-suggestions-more'));
+			await waitFor(() =>
+				expect(result.getByTestId('agent-collections-add-hint')).toHaveTextContent(
+					'moreAvailable 1',
+				),
+			);
+			await userEvent.click(result.getByTestId('agent-collections-add'));
 
 			expect(await result.findAllByTestId('picker-row')).toHaveLength(4);
 			expect(addAgentKnowledgeCollection).not.toHaveBeenCalled();
@@ -797,9 +809,12 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			]);
 			const result = await render();
 
-			const hint = await result.findByTestId('agent-collections-more-available');
-			expect(hint).toHaveTextContent('agents.builder.suggestions.moreAvailable 2');
-			await userEvent.click(hint);
+			await waitFor(() =>
+				expect(result.getByTestId('agent-collections-add-hint')).toHaveTextContent(
+					'agents.builder.suggestions.moreAvailable 2',
+				),
+			);
+			await userEvent.click(result.getByTestId('agent-collections-add'));
 
 			expect(await result.findAllByTestId('picker-row')).toHaveLength(3);
 		});
@@ -810,7 +825,7 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			const result = await render();
 
 			await waitFor(() => expect(chipNames(result)).toEqual(['Collection a']));
-			expect(result.queryByTestId('agent-collections-more-available')).not.toBeInTheDocument();
+			expect(result.queryByTestId('agent-collections-add-hint')).not.toBeInTheDocument();
 		});
 
 		it('shows no hint when no sandbox is configured', async () => {
@@ -819,7 +834,7 @@ describe('AgentKnowledgeCollectionsPanel', () => {
 			const result = await render();
 
 			await waitFor(() => expect(chipNames(result)).toEqual(['Collection a']));
-			expect(result.queryByTestId('agent-collections-more-available')).not.toBeInTheDocument();
+			expect(result.queryByTestId('agent-collections-add-hint')).not.toBeInTheDocument();
 		});
 	});
 

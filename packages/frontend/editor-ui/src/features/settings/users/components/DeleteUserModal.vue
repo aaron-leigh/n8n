@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, computed, useId } from 'vue';
+import { ref, computed } from 'vue';
 import { useToast } from '@n8n/composables/useToast';
 import ProjectSharing from '@/features/collaboration/projects/components/ProjectSharing.vue';
 import { useUsersStore } from '@n8n/stores/users.store';
@@ -8,7 +8,6 @@ import type { ProjectSharingData } from '@/features/collaboration/projects/proje
 import type { ProjectListItem } from '@/features/collaboration/projects/projects.types';
 import { useRemoteProjectSearch } from '@/features/collaboration/projects/projects.utils';
 import { useI18n } from '@n8n/i18n';
-import { useSettingsStore } from '@n8n/stores/settings.store';
 import { useIsCollectionsEnabled } from '@/features/shared/knowledge/useCollectionsAvailability';
 
 import {
@@ -16,7 +15,6 @@ import {
 	N8nDialog,
 	N8nDialogBody,
 	N8nDialogFooter,
-	N8nIcon,
 	N8nInput,
 	N8nInputLabel,
 	N8nRadioGroup,
@@ -42,45 +40,25 @@ const deleteConfirmText = ref('');
 const selectedProject = ref<ProjectSharingData | null>(null);
 
 const i18n = useI18n();
-const usersStore = useUsersStore();
-const settingsStore = useSettingsStore();
-// Ties the text under each option to the option, so a screen reader reads both.
-const transferDetailsId = useId();
-const deleteDetailsId = useId();
 const isCollectionsEnabled = useIsCollectionsEnabled();
 
-// Each option lists what it moves or deletes. The list names only what the instance has.
-const transferIncludes = computed(() =>
+// A transfer moves collections and a delete removes them, so each label names them when the
+// instance has collections.
+const transferLabel = computed(() =>
 	i18n.baseText(
 		isCollectionsEnabled.value
-			? 'settings.users.transferData.includes.withCollections'
-			: 'settings.users.transferData.includes',
+			? 'settings.users.transferWorkflowsAndCredentials.withCollections'
+			: 'settings.users.transferWorkflowsAndCredentials',
 	),
 );
-const deleteIncludes = computed(() => {
-	const hasAgents = settingsStore.isAgentsEnabled;
-	if (isCollectionsEnabled.value) {
-		return i18n.baseText(
-			hasAgents
-				? 'settings.users.deleteData.includes.withCollectionsAndAgents'
-				: 'settings.users.deleteData.includes.withCollections',
-		);
-	}
-	return i18n.baseText(
-		hasAgents
-			? 'settings.users.deleteData.includes.withAgents'
-			: 'settings.users.deleteData.includes',
-	);
-});
-// A transfer does not move agents, so the admin must know that they go.
-const agentsWarning = computed(() => {
-	if (!settingsStore.isAgentsEnabled) return undefined;
-	return i18n.baseText(
+const deleteLabel = computed(() =>
+	i18n.baseText(
 		isCollectionsEnabled.value
-			? 'settings.users.transferData.agentsWarning.withCollections'
-			: 'settings.users.transferData.agentsWarning',
-	);
-});
+			? 'settings.users.deleteWorkflowsAndCredentials.withCollections'
+			: 'settings.users.deleteWorkflowsAndCredentials',
+	),
+);
+const usersStore = useUsersStore();
 
 const userToDelete = computed(() => {
 	if (!props.data?.userId) return null;
@@ -183,36 +161,11 @@ function onDialogOpenUpdate(open: boolean) {
 						}}</N8nText>
 					</div>
 					<N8nRadioGroup v-model="operation">
-						<N8nRadioGroupItem value="transfer" :aria-describedby="transferDetailsId">
+						<N8nRadioGroupItem value="transfer">
 							<template #label>
-								<N8nText color="text-dark">{{
-									i18n.baseText('settings.users.transferData')
-								}}</N8nText>
+								<N8nText color="text-dark">{{ transferLabel }}</N8nText>
 							</template>
 							<template #content>
-								<!-- Always shown, so the admin knows what each option does before the choice. -->
-								<div :id="transferDetailsId">
-									<N8nText
-										tag="p"
-										step="2xs"
-										color="text-light"
-										:class="$style.includes"
-										data-test-id="delete-user-transfer-includes"
-									>
-										{{ transferIncludes }}
-									</N8nText>
-									<N8nText
-										v-if="agentsWarning"
-										tag="p"
-										step="2xs"
-										color="warning"
-										:class="$style.warning"
-										data-test-id="delete-user-agents-warning"
-									>
-										<N8nIcon icon="triangle-alert" :size="14" :class="$style.warningIcon" />
-										<span>{{ agentsWarning }}</span>
-									</N8nText>
-								</div>
 								<div v-if="operation === 'transfer'" class="pt-2xs">
 									<N8nText color="text-dark">{{
 										i18n.baseText('settings.users.transferWorkflowsAndCredentials.user')
@@ -229,23 +182,11 @@ function onDialogOpenUpdate(open: boolean) {
 								</div>
 							</template>
 						</N8nRadioGroupItem>
-						<N8nRadioGroupItem value="delete" :aria-describedby="deleteDetailsId">
+						<N8nRadioGroupItem value="delete">
 							<template #label>
-								<N8nText color="text-dark">{{
-									i18n.baseText('settings.users.deleteData')
-								}}</N8nText>
+								<N8nText color="text-dark">{{ deleteLabel }}</N8nText>
 							</template>
 							<template #content>
-								<N8nText
-									:id="deleteDetailsId"
-									tag="p"
-									step="2xs"
-									color="text-light"
-									:class="$style.includes"
-									data-test-id="delete-user-delete-includes"
-								>
-									{{ deleteIncludes }}
-								</N8nText>
 								<div v-if="operation === 'delete'" class="pt-2xs" data-test-id="delete-data-input">
 									<N8nInputLabel :label="i18n.baseText('settings.users.deleteConfirmationMessage')">
 										<N8nInput
@@ -279,24 +220,6 @@ function onDialogOpenUpdate(open: boolean) {
 	> *:not(:last-child) {
 		margin-bottom: var(--spacing--sm);
 	}
-}
-
-.includes {
-	margin: 0;
-	padding-top: var(--spacing--4xs);
-}
-
-.warning {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--spacing--3xs);
-	margin: 0;
-	padding-top: var(--spacing--3xs);
-}
-
-.warningIcon {
-	flex-shrink: 0;
-	margin-top: var(--spacing--5xs);
 }
 
 .innerContent {

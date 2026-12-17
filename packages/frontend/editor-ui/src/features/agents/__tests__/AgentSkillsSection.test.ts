@@ -204,7 +204,7 @@ describe('AgentSkillsSection', () => {
 					'Refunds',
 					'Tone of voice',
 				]);
-				expect(wrapper.find('[data-testid="agent-skills-suggestions-more"]').exists()).toBe(false);
+				expect(wrapper.text()).not.toContain('agents.builder.suggestions.moreAvailable');
 			},
 		);
 
@@ -217,15 +217,22 @@ describe('AgentSkillsSection', () => {
 			expect(wrapper.emitted('add-skill')).toBeUndefined();
 		});
 
-		it('opens the picker from the more chip', async () => {
-			const wrapper = mountWithSuggestions({ skills: [] }, ['Refunds'], 4);
-			const more = wrapper.get('[data-testid="agent-skills-suggestions-more"]');
+		it.each(['chipRow', 'subSection'] as const)(
+			'counts the skills that the empty %s row does not name as plain text, after the suggestions',
+			async (rowVariant) => {
+				const wrapper = mountWithSuggestions({ skills: [], rowVariant }, ['Refunds'], 4);
+				const add = wrapper.get('[data-testid="agent-capabilities-add-skill"]');
 
-			expect(more.text()).toBe('agents.builder.suggestions.more 4');
-			await more.trigger('click');
+				expect(add.text()).not.toContain('moreAvailable');
+				expect(wrapper.findAll('button').at(0)?.element).toBe(add.element);
+				expect(wrapper.get('[data-testid="agent-capabilities-add-skill-hint"]').text()).toBe(
+					'agents.builder.suggestions.moreAvailable 4',
+				);
+				await add.trigger('click');
 
-			expect(wrapper.emitted('add-skill')).toHaveLength(1);
-		});
+				expect(wrapper.emitted('add-skill')).toHaveLength(1);
+			},
+		);
 
 		it('shows no suggestions when the agent has a skill', () => {
 			const wrapper = mountWithSuggestions({ skills: [{ id: 'first', skill }] });
@@ -248,19 +255,23 @@ describe('AgentSkillsSection', () => {
 					0,
 					4,
 				);
-				const hint = wrapper.get('[data-testid="agent-skills-more-available"]');
+				const add = wrapper.get('[data-testid="agent-capabilities-add-skill"]');
 
-				expect(hint.text()).toBe('agents.builder.suggestions.moreAvailable 4');
-				await hint.trigger('click');
+				expect(add.text()).toBe('');
+				expect(add.attributes('aria-label')).toBe('agents.builder.skills.add');
+				expect(wrapper.get('[data-testid="agent-capabilities-add-skill-hint"]').text()).toBe(
+					'agents.builder.suggestions.moreAvailable 4',
+				);
+				await add.trigger('click');
 
 				expect(wrapper.emitted('add-skill')).toHaveLength(1);
 			},
 		);
 
-		it('shows no count in an empty row', () => {
+		it('shows no count in an empty row that names every skill', () => {
 			const wrapper = mountWithSuggestions({ skills: [] }, ['Refunds'], 0, 0);
 
-			expect(wrapper.find('[data-testid="agent-skills-more-available"]').exists()).toBe(false);
+			expect(wrapper.text()).not.toContain('agents.builder.suggestions.moreAvailable');
 		});
 
 		it('shows no suggestions when the host provides none', () => {

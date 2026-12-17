@@ -12,7 +12,6 @@ import { findDirectlyAttachedMentions } from '@/features/agents/utils/skillWorkf
 import { AGENT_SKILL_SUGGESTIONS_KEY } from '@/features/agents/components/agentBuilderInjectionKeys';
 import AgentCapabilitiesSubSection from './AgentCapabilitiesSubSection.vue';
 import AgentChipRow from './AgentChipRow.vue';
-import AgentMoreAvailableLink from './AgentMoreAvailableLink.vue';
 import type { AgentCapabilityRowVariant } from './AgentCapabilitiesSection.vue';
 import AgentRemovableChip from './AgentRemovableChip.vue';
 import AgentSuggestedChips from './AgentSuggestedChips.vue';
@@ -55,8 +54,19 @@ function suggestionAriaLabel(skill: { name: string }) {
 const suggestedSkills = computed(() =>
 	props.skills.length === 0 && !props.disabled ? (suggestions?.skills.value ?? []) : [],
 );
-const moreAvailableCount = computed(() =>
-	props.skills.length > 0 && !props.disabled ? (suggestions?.moreAvailableCount.value ?? 0) : 0,
+// The add button counts the skills that the row does not name.
+const moreAvailableCount = computed(() => {
+	if (props.disabled) return 0;
+	return props.skills.length > 0
+		? (suggestions?.moreAvailableCount.value ?? 0)
+		: (suggestions?.moreCount.value ?? 0);
+});
+const moreAvailableHint = computed(() =>
+	moreAvailableCount.value > 0
+		? i18n.baseText('agents.builder.suggestions.moreAvailable', {
+				interpolate: { count: moreAvailableCount.value },
+			})
+		: undefined,
 );
 const { groupIssueMessages } = useAgentCapabilityIssueMessages(() => props.validationIssues);
 const skillIssueMessages = computed(() =>
@@ -105,25 +115,17 @@ const alreadyAttachedNotes = computed(() => {
 		:item-count="skills.length"
 		:add-label="i18n.baseText('agents.builder.skills.add')"
 		add-button-test-id="agent-capabilities-add-skill"
+		:add-hint="moreAvailableHint"
 		:disabled="props.disabled"
 		@add="emit('add-skill')"
 	>
-		<template v-if="moreAvailableCount > 0" #afterAdd>
-			<AgentMoreAvailableLink
-				:count="moreAvailableCount"
-				test-id="agent-skills-more-available"
-				@click="emit('add-skill')"
-			/>
-		</template>
 		<template v-if="suggestedSkills.length > 0" #suggestions>
 			<AgentSuggestedChips
 				:items="suggestedSkills"
-				:more-count="suggestions?.moreCount.value ?? 0"
 				:label="i18n.baseText('agents.builder.skills.suggestions.label')"
 				:add-aria-label="suggestionAriaLabel"
 				test-id="agent-skills-suggestion"
 				@add="suggestions?.attach($event.id)"
-				@more="emit('add-skill')"
 			>
 				<template #tooltip="{ item }">
 					<div>{{ item.name }}</div>

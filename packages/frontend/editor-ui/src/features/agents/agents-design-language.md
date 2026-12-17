@@ -101,19 +101,28 @@ tabs under their existing feature flags.
 Show a leading `plus` icon beside empty-state configuration add labels. Use
 the ghost button variant for skills, channels, schedules, and capabilities.
 Keep the icon visible before hover so users can identify each action.
-Use the existing icon-only add button when the row contains items.
+Use the existing icon-only add button when the row contains items. Do not
+change the add button to show what is left to add. Refer to "Suggestions in
+configuration rows".
 
 ## Suggestions in configuration rows
 
-An empty row can name what the Agent can add. Put the names after the add
-button, in the `suggestions` slot of `AgentChipRow`. Use `AgentSuggestedChips`.
-Show three names at most. Show the count of the rest in a last chip that opens
-the picker. A click on a name adds that item at once. Give each chip a tooltip
-with more about the item, such as its description.
+An empty row can name what the Agent can add. Put the names in the
+`suggestions` slot of `AgentChipRow`, after the add button. Use
+`AgentSuggestedChips`. Show three names at most. A click on a name adds that
+item at once. Give each chip a tooltip with more about the item, such as its
+description.
 
-A row with items shows no names. Put `AgentMoreAvailableLink` after the add
-button, in the `afterAdd` slot. It counts what the Agent can still add and opens
-the picker. Underline it, so it does not read as a caption.
+The add button is the same in all rows: a labelled button in an empty row and
+an icon-only button in a row with items. It is the only control that opens the
+picker. Give `AgentChipRow` the `addHint` prop, such as "6 more available",
+when the row can count what it does not name. The row shows this text as a
+plain caption after the add button and the suggestions. The caption is not a
+control.
+
+Do not use a "+N more" chip for this count: that label is for items that the
+row has but does not show. Do not make the count a button or a link: a second
+control that opens the same picker beside the add button is not permitted.
 
 Collections and skills use this pattern. Tools and channels keep
 `AgentSuggestedIcons`: their icons are examples, not items of the project.
@@ -652,9 +661,10 @@ collection, as a skill row does. The preview has Back, Cancel, and
 `Add collection`, or `Remove from agent` for a collection that the Agent uses.
 Both actions return to the picker. Show the files in a sidebar and the text of
 the selected file beside it. Keep the file name and its details above the text
-while the text scrolls. Show the age of each file in the sidebar. Mark a row that
-opens a preview with a `chevron-right` after its name. An empty collection shows
-one line of text that sends the user to the collection page. Keep the sandbox
+while the text scrolls. Show the age of each file in the sidebar. Do not add an
+icon to a row to tell that it opens: the row is a button, as the other rows of
+the picker are. An empty collection shows one line of text that sends the user
+to the collection page. Keep the sandbox
 notice in the preview, because it gives the reason for a disabled add button.
 Escape leaves the preview first, and closes the picker second.
 

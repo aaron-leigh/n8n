@@ -323,14 +323,6 @@ function handleConnect() {
 									>{{ item.title }}</N8nText
 								>
 							</N8nTooltip>
-							<N8nIcon
-								v-if="item.kind === 'collection' && item.previewable"
-								icon="chevron-right"
-								:size="14"
-								:class="$style.openHint"
-								aria-hidden="true"
-								data-test-id="tools-connection-row-open-hint"
-							/>
 							<N8nTooltip
 								v-if="item.verified"
 								:content="i18n.baseText('communityNodeInfo.approved')"
@@ -680,17 +672,6 @@ function handleConnect() {
 .titleClamped {
 	min-width: 0;
 	@include utils.utils-ellipsis;
-}
-
-/** Says that the row opens. The colour gets stronger with the pointer or the focus on the row. */
-.openHint {
-	flex-shrink: 0;
-	color: var(--text-color--subtler);
-
-	.mainAction:hover &,
-	.mainAction:focus-visible & {
-		color: var(--text-color);
-	}
 }
 
 .verifiedIcon {

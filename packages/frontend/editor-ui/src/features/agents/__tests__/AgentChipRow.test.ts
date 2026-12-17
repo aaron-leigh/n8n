@@ -40,4 +40,38 @@ describe('AgentChipRow', () => {
 		await user.click(add);
 		expect(emitted('add')).toEqual([[]]);
 	});
+
+	it('shows the hint as plain text after the icon-only add button of a row with items', async () => {
+		const { getByRole, getByText, queryByText, emitted, rerender } = renderComponent({
+			props: { disabled: false, addHint: '6 more available' },
+		});
+		const add = getByRole('button', { name: 'Add tool' });
+		const hint = getByText('6 more available');
+
+		expect(add).toHaveTextContent('');
+		expect(add).toHaveAccessibleDescription('6 more available');
+		expect(hint.closest('button')).toBeNull();
+		expect(add.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		await userEvent.click(add);
+		expect(emitted('add')).toEqual([[]]);
+
+		await rerender({ addHint: undefined });
+		expect(queryByText('6 more available')).toBeNull();
+	});
+
+	it('puts the labelled add button before the suggestions and the hint of an empty row', () => {
+		const { getAllByRole, getByRole, getByText } = renderComponent({
+			props: { itemCount: 0, disabled: false, addHint: '4 more available' },
+			slots: { suggestions: '<button>Suggested tool</button>' },
+		});
+		const add = getByRole('button', { name: 'Add tool' });
+		const suggestion = getByRole('button', { name: 'Suggested tool' });
+
+		expect(add).toHaveTextContent('Add tool');
+		expect(getAllByRole('button')).toEqual([add, suggestion]);
+		expect(
+			suggestion.compareDocumentPosition(getByText('4 more available')) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	});
 });
